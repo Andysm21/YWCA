@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type StaffRole = 'admin' | 'super_admin';
+export type StaffRole = 'admin' | 'super_admin' | 'camp_director';
 
 /**
  * Resolves the calling session's staff role via the `current_staff_role()`
@@ -24,6 +24,7 @@ export async function getStaffRole(supabase: SupabaseClient): Promise<StaffRole 
 export const ROLE_HOME: Record<StaffRole, string> = {
   admin: '/portal/admin',
   super_admin: '/portal/super-admin',
+  camp_director: '/portal/director',
 };
 
 /** Resolves the calling session's role and maps it straight to its dashboard path, or null if not staff. */

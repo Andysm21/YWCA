@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSuperAdmin } from '@/lib/auth/require-staff';
 import { writeAuditLog } from '@/lib/audit';
+import { cleanupSeasonDirectors } from '@/lib/leaders/season-closure';
 
 const VALID_STATUSES = ['draft', 'open', 'closed'];
 
@@ -33,6 +34,21 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     await writeAuditLog(supabase, userId, 'update_season_status', 'season', season.id, { before: before.status, after: season.status });
+
+    // Closing (or re-closing, to retry) a season also cleans up temporary Camp Director accounts.
+    if (season.status === 'closed') {
+      const cleanup = await cleanupSeasonDirectors(season.id, userId);
+      if (cleanup.processed > 0) {
+        await writeAuditLog(supabase, userId, 'season_closure_director_cleanup', 'season', season.id, { processed: cleanup.processed, deleted: cleanup.deleted, failed: cleanup.failures.length });
+      }
+      if (cleanup.failures.length > 0) {
+        return NextResponse.json(
+          { season, cleanup, warning: `Season closed, but ${cleanup.failures.length} Camp Director account(s) could not be deleted. Close the season again to retry.` },
+          { status: 207 }
+        );
+      }
+      return NextResponse.json({ season, cleanup });
+    }
 
     return NextResponse.json({ season });
   } catch (err) {

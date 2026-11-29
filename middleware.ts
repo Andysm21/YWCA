@@ -3,7 +3,7 @@ import { createClient } from '@/utils/supabase/middleware';
 import { getStaffRole, ROLE_HOME } from '@/lib/auth/get-staff-role';
 
 /** /portal/admin/* pages that are shared by admin AND super_admin (read + registration actions). */
-const SHARED_STAFF_PREFIXES = ['/portal/admin/analytics', '/portal/admin/camps/', '/portal/admin/registrations/'];
+const SHARED_STAFF_PREFIXES = ['/portal/admin/leaders', '/portal/admin/analytics', '/portal/admin/camps/', '/portal/admin/registrations/'];
 
 export async function middleware(request: NextRequest) {
   const { supabase, response } = createClient(request);
@@ -90,6 +90,9 @@ export async function middleware(request: NextRequest) {
   // to their own dashboard, not shown an error page or the super-admin UI.
   if (pathname.startsWith('/portal/admin')) {
     return role === 'admin' ? response : NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
+  }
+  if (pathname.startsWith('/portal/director')) {
+    return role === 'camp_director' ? response : NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
   }
   if (pathname.startsWith('/portal/super-admin')) {
     return role === 'super_admin' ? response : NextResponse.redirect(new URL(ROLE_HOME[role], request.url));

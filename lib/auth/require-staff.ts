@@ -56,9 +56,77 @@ export async function requireStaff(): Promise<RequireStaffResult> {
   }
 
   const role = await getStaffRole(supabase);
-  if (!role) {
+  // Camp Directors are staff rows too, but they must NEVER pass the admin-level guard.
+  if (role !== 'admin' && role !== 'super_admin') {
     return { ok: false, response: NextResponse.json({ error: 'Only staff can perform this action' }, { status: 403 }) };
   }
 
   return { ok: true, supabase, userId: user.id };
 }
+
+type PoolResult =
+  | { ok: true; supabase: SupabaseClient; userId: string; role: 'admin' | 'super_admin' }
+  | { ok: false; response: NextResponse };
+
+/**
+ * Leaders Pool MANAGERS: Super Admin (implicit) or an Admin with an active
+ * leader_pool_permissions row. The permission is re-read from the DB on every
+ * request (has_leader_pool_access() RPC), so a revoke takes effect immediately.
+ */
+export async function requirePoolManager(): Promise<PoolResult> {
+  const auth = await requireStaff();
+  if (!auth.ok) return auth;
+  const role = (await getStaffRole(auth.supabase)) as 'admin' | 'super_admin' | null;
+  const { data: allowed } = await auth.supabase.rpc('has_leader_pool_access');
+  if (!role || allowed !== true) {
+    return { ok: false, response: NextResponse.json({ error: 'You do not have access to the Leaders Pool.' }, { status: 403 }) };
+  }
+  return { ok: true, supabase: auth.supabase, userId: auth.userId, role };
+}
+
+type DirectorResult =
+  | { ok: true; supabase: SupabaseClient; userId: string; campId: string }
+  | { ok: false; response: NextResponse };
+
+/**
+ * Camp Director only. The camp id is resolved SERVER-SIDE from camp_directors
+ * (never from the request), and only while the association is active.
+ */
+export async function requireDirector(): Promise<DirectorResult> {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, response: NextResponse.json({ error: 'Not authenticated' }, { status: 401 }) };
+  const role = await getStaffRole(supabase);
+  if (role !== 'camp_director') {
+    return { ok: false, response: NextResponse.json({ error: 'Camp Directors only' }, { status: 403 }) };
+  }
+  const { data: campId } = await supabase.rpc('current_director_camp_id');
+  if (!campId) {
+    return { ok: false, response: NextResponse.json({ error: 'No camp is assigned to your account.' }, { status: 403 }) };
+  }
+  return { ok: true, supabase, userId: user.id, campId: campId as string };
+}
+
+/** Pool readers = managers OR a Director (read-only directory access). */
+export async function requirePoolReader(): Promise<
+  | { ok: true; supabase: SupabaseClient; userId: string; role: StaffRoleAll; campId: string | null }
+  | { ok: false; response: NextResponse }
+> {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, response: NextResponse.json({ error: 'Not authenticated' }, { status: 401 }) };
+  const role = await getStaffRole(supabase);
+  if (role === 'camp_director') {
+    const { data: campId } = await supabase.rpc('current_director_camp_id');
+    if (!campId) return { ok: false, response: NextResponse.json({ error: 'No camp is assigned to your account.' }, { status: 403 }) };
+    return { ok: true, supabase, userId: user.id, role, campId: campId as string };
+  }
+  const { data: allowed } = await supabase.rpc('has_leader_pool_access');
+  if (!role || allowed !== true) {
+    return { ok: false, response: NextResponse.json({ error: 'You do not have access to the Leaders Pool.' }, { status: 403 }) };
+  }
+  return { ok: true, supabase, userId: user.id, role, campId: null };
+}
+type StaffRoleAll = 'admin' | 'super_admin' | 'camp_director';

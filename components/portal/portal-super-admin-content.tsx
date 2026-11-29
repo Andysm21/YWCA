@@ -260,17 +260,44 @@ function SeasonsTab({ seasons, onConfirm }: { seasons: Season[]; onConfirm: (s: 
   }
 
   async function toggleStatus(s: Season) {
+    const nextStatus = s.dbStatus === 'open' ? 'closed' : 'open';
+    if (nextStatus === 'open') return applyStatus(s, nextStatus);
+
+    // Closing: show exactly what closure will do before asking for confirmation.
     setTogglingId(s.id);
     try {
-      const nextStatus = s.dbStatus === 'open' ? 'closed' : 'open';
+      const res = await fetch(`/api/portal/seasons/${s.id}/closure-summary`);
+      const sum = res.ok ? await res.json() : null;
+      onConfirm({
+        title: `Close ${s.label}?`,
+        description: sum
+          ? `${sum.camps} camp(s). ${sum.activeDirectors} Camp Director account(s) will be revoked and their login deleted. ${sum.leadersAssigned} leader(s) assigned this season and ${sum.assignmentRecordsPreserved} assignment record(s) are kept as history. Leaders, specialties and audit logs are never deleted.${sum.pendingCleanup ? ` ${sum.pendingCleanup} account(s) from an earlier attempt will be retried.` : ''}`
+          : 'Camp Director accounts of this season will be revoked and deleted. Leader history is kept.',
+        onConfirm: () => applyStatus(s, nextStatus),
+      });
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  async function applyStatus(s: Season, nextStatus: string) {
+    setTogglingId(s.id);
+    try {
       const res = await fetch(`/api/portal/seasons/${s.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: nextStatus }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update season');
+      if (!res.ok && res.status !== 207) throw new Error(data.error || 'Failed to update season');
       router.refresh();
+      if (res.status === 207) {
+        onConfirm({
+          title: 'Season closed — cleanup incomplete',
+          description: `${data.warning} Details: ${(data.cleanup?.failures ?? []).map((f: any) => `${f.director}: ${f.error}`).join('; ')}`,
+          onConfirm: () => {},
+        });
+      }
     } catch (err) {
       onConfirm({
         title: 'Failed to update season',
