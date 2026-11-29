@@ -14,7 +14,8 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 export function DirectorManagement({ campId, locked }: { campId: string; locked?: boolean }) {
   const [state, setState] = React.useState<{ current: Dir | null; previous: Dir[] } | null>(null);
   const [name, setName] = React.useState('');
-  const [email, setEmail] = React.useState('');
+  const [username, setUsername] = React.useState('');
+  const [password, setPassword] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
   const [confirm, setConfirm] = React.useState<ConfirmState>(null);
@@ -28,10 +29,10 @@ export function DirectorManagement({ campId, locked }: { campId: string; locked?
   async function create(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMsg(null);
     try {
-      const r = await fetch(`/api/portal/super-admin/camps/${campId}/director`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ full_name: name, email }) });
+      const r = await fetch(`/api/portal/super-admin/camps/${campId}/director`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ full_name: name, username, password }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Could not create the Director');
-      setName(''); setEmail(''); setMsg({ ok: true, text: 'Invitation sent. The Director sets their password from the email link.' }); await load();
+      setName(''); setUsername(''); setPassword(''); setMsg({ ok: true, text: 'Camp Director created. Give them the username and password; they sign in at /portal/login.' }); await load();
     } catch (err) { setMsg({ ok: false, text: err instanceof Error ? err.message : 'Failed' }); }
     finally { setBusy(false); }
   }
@@ -57,14 +58,15 @@ export function DirectorManagement({ campId, locked }: { campId: string; locked?
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-semibold text-foreground">{state.current.director_name}</p>
-            <p className="text-sm text-muted-foreground">{state.current.director_email} · since {fmt(state.current.created_at)}</p>
+            <p className="text-sm text-muted-foreground">Username: {state.current.director_email} · since {fmt(state.current.created_at)}</p>
           </div>
           <Button variant="outline" disabled={busy || locked} className="rounded-full border-rose-500/40 text-rose-400" onClick={revoke}><UserX className="mr-2 h-4 w-4" /> Revoke / reassign</Button>
         </div>
       ) : (
-        <form onSubmit={create} className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <form onSubmit={create} className="mt-3 grid gap-3 sm:grid-cols-2 sm:items-end">
           <div className="space-y-1.5"><Label>Full name</Label><Input value={name} onChange={(e) => setName(e.target.value)} required className="rounded-xl bg-background/50" /></div>
-          <div className="space-y-1.5"><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="rounded-xl bg-background/50" /></div>
+          <div className="space-y-1.5"><Label>Username</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="off" placeholder="e.g. kids.director" className="rounded-xl bg-background/50" /></div>
+          <div className="space-y-1.5"><Label>Password (min 8)</Label><Input type="text" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" className="rounded-xl bg-background/50" /></div>
           <Button type="submit" disabled={busy || locked} className="rounded-full">{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Create Camp Director</Button>
         </form>
       )}
@@ -73,7 +75,7 @@ export function DirectorManagement({ campId, locked }: { campId: string; locked?
         <div className="mt-4 border-t border-border/40 pt-3">
           <p className="text-xs font-semibold text-muted-foreground">Previous Directors</p>
           <ul className="mt-1.5 space-y-1 text-sm text-muted-foreground">
-            {state.previous.map((p) => <li key={p.id}>{p.director_name} ({p.director_email}) · {fmt(p.created_at)}{p.revoked_at ? ` → ${fmt(p.revoked_at)}` : ''}{p.revoke_reason ? ` · ${p.revoke_reason}` : ''}{p.cleanup_pending ? ' · account cleanup pending' : ''}</li>)}
+            {state.previous.map((p) => <li key={p.id}>{p.director_name} (@{p.director_email}) · {fmt(p.created_at)}{p.revoked_at ? ` → ${fmt(p.revoked_at)}` : ''}{p.revoke_reason ? ` · ${p.revoke_reason}` : ''}{p.cleanup_pending ? ' · account cleanup pending' : ''}</li>)}
           </ul>
         </div>
       )}
