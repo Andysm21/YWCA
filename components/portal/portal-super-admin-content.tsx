@@ -32,6 +32,7 @@ import { ConfirmDialog, type ConfirmState } from '@/components/portal/confirm-di
 import { describeCampState } from '@/lib/camp-state';
 import { cairoLocalToUtcIso, utcIsoToCairoLocal, formatCairo } from '@/lib/time-cairo';
 import type { RegistrationState } from '@/lib/validation/camp';
+import { LeaderPoolFeatureAccess } from '@/components/leaders/feature-access';
 import { DEFAULT_INSTAGRAM_URL, type PublicSiteSettings } from '@/lib/site-settings-shared';
 import { EmailStatusCell } from '@/components/portal/email-status-cell';
 import { RegistrationActionsCell } from '@/components/portal/registration-actions-cell';
@@ -157,7 +158,12 @@ export function PortalSuperAdminContent(props: Props) {
           onConfirm={setConfirmState}
         />
       )}
-      {tab === 'settings' && <SettingsTab initial={props.siteSettings} />}
+      {tab === 'settings' && (
+        <>
+          <SettingsTab initial={props.siteSettings} />
+          <LeaderPoolFeatureAccess />
+        </>
+      )}
 
       <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </div>

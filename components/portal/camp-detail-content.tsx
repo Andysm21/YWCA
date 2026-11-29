@@ -14,6 +14,7 @@ import { formatDateRange, type Camp } from '@/lib/camp-data';
 import { describeCampState } from '@/lib/camp-state';
 import type { CampAnalytics } from '@/lib/queries/analytics';
 import type { CampInsights, RegistrationRow } from '@/lib/queries/registrations';
+import { CampLeadersPanel } from '@/components/leaders/camp-leaders-panel';
 import { cn } from '@/lib/utils';
 
 const STATUS_ORDER = ['attending', 'pending_payment', 'payment_submitted', 'confirmed', 'waitlisted', 'refunded'] as const;
@@ -45,7 +46,7 @@ function Breakdown({ title, items }: { title: string; items: [string, number][] 
 }
 
 export function CampDetailContent({
-  camp, analytics, insights, registrations, totalCount, page, pageSize, statusFilter, search, scope,
+  camp, analytics, insights, registrations, totalCount, page, pageSize, statusFilter, search, scope, poolAccess, isSuperAdmin,
 }: {
   camp: Camp;
   analytics: CampAnalytics;
@@ -57,8 +58,11 @@ export function CampDetailContent({
   statusFilter: string;
   search: string;
   scope: 'all' | 'attending';
+  poolAccess: boolean;
+  isSuperAdmin: boolean;
 }) {
   const router = useRouter();
+  const [tab, setTab] = React.useState<'overview' | 'leaders'>('overview');
   const [q, setQ] = React.useState(search);
   const [navigating, startTransition] = React.useTransition();
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -125,6 +129,26 @@ export function CampDetailContent({
         </div>
       </div>
 
+      {poolAccess && (
+        <div className="mt-6 inline-flex rounded-full border border-border/60 bg-card/50 p-1 text-sm font-medium">
+          <button type="button" onClick={() => setTab('overview')} className={cn('rounded-full px-4 py-1.5 transition-colors', tab === 'overview' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>Overview &amp; registrations</button>
+          <button type="button" onClick={() => setTab('leaders')} className={cn('rounded-full px-4 py-1.5 transition-colors', tab === 'leaders' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>Leaders</button>
+        </div>
+      )}
+      {tab === 'leaders' && poolAccess && (
+        <div className="mt-6">
+          <CampLeadersPanel
+            rosterUrl={`/api/portal/camps/${camp.id}/leaders`}
+            removeUrl={(id) => `/api/portal/camps/${camp.id}/leaders/${id}/remove`}
+            directoryUrl="/api/portal/leaders"
+            profileBase="/portal/admin/leaders"
+            canEditRequirement
+            requirementUrl={`/api/portal/camps/${camp.id}/leaders/requirement`}
+            campIdForDirectorMgmt={isSuperAdmin ? camp.id : undefined}
+          />
+        </div>
+      )}
+      <div className={cn(tab === 'leaders' && poolAccess && 'hidden')}>
       {/* Analytics */}
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <div className="inline-flex rounded-full border border-border/60 bg-card/50 p-1 text-sm font-medium">
@@ -280,6 +304,7 @@ export function CampDetailContent({
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

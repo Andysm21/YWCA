@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Tent, LayoutDashboard, Calendar, Users, FileText, Settings, LogOut, Home, UserPlus, ChevronsLeft, ChevronsRight, BarChart3 } from 'lucide-react';
+import { Tent, LayoutDashboard, Calendar, Users, FileText, Settings, LogOut, Home, UserPlus, ChevronsLeft, ChevronsRight, BarChart3, UserCheck, ClipboardList } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { Logo } from '@/components/logo';
 import { ModeToggle } from '@/components/ui/mode-toggle';
@@ -15,11 +15,20 @@ const adminLinks = [
   { label: 'Content', href: '/portal/admin/content', icon: FileText, tab: null },
 ];
 
+const leadersLink = { label: 'Leaders Pool', href: '/portal/admin/leaders', icon: UserCheck, tab: null };
+
+const directorLinks = [
+  { label: 'Dashboard', href: '/portal/director', icon: LayoutDashboard, tab: null },
+  { label: 'Leaders Pool', href: '/portal/director/leaders', icon: UserCheck, tab: null },
+  { label: 'My Camp Roster', href: '/portal/director/roster', icon: ClipboardList, tab: null },
+];
+
 const superAdminLinks = [
   { label: 'Overview', href: '/portal/super-admin', icon: LayoutDashboard, tab: 'overview' },
   { label: 'Analytics', href: '/portal/admin/analytics', icon: BarChart3, tab: null },
   { label: 'Seasons', href: '/portal/super-admin?tab=seasons', icon: Calendar, tab: 'seasons' },
   { label: 'Camps', href: '/portal/super-admin?tab=camps', icon: Tent, tab: 'camps' },
+  { label: 'Leaders Pool', href: '/portal/admin/leaders', icon: UserCheck, tab: null },
   { label: 'Registrations', href: '/portal/super-admin?tab=registrations', icon: Users, tab: 'registrations' },
   { label: 'Staff', href: '/portal/super-admin?tab=staff', icon: UserPlus, tab: 'staff' },
   { label: 'Content', href: '/portal/super-admin?tab=content', icon: FileText, tab: 'content' },
@@ -31,23 +40,21 @@ export function PortalSidebar({ mobileOpen = false, onMobileClose }: { mobileOpe
   const searchParams = useSearchParams();
   const router = useRouter();
   const [collapsed, setCollapsed] = React.useState(false);
-  // Analytics lives under /portal/admin/* but is shared by both roles (see
-  // middleware.ts's carve-out) — the URL alone can't tell a super_admin
-  // apart from an admin there, so resolve the real role for that one
-  // ambiguous case instead of guessing from the path.
-  const [resolvedRole, setResolvedRole] = React.useState<'admin' | 'super_admin' | null>(null);
-  const isAmbiguousAnalyticsPath = ['/portal/admin/analytics', '/portal/admin/camps/', '/portal/admin/registrations/'].some((p) => pathname.startsWith(p));
+  // The URL alone can't tell an admin from a super admin on shared pages (analytics, camps,
+  // registrations, leaders), so resolve the real role + Leaders Pool access from the DB.
+  const [resolvedRole, setResolvedRole] = React.useState<'admin' | 'super_admin' | 'camp_director' | null>(null);
+  const [poolAccess, setPoolAccess] = React.useState(false);
+  const isSharedPath = ['/portal/admin/analytics', '/portal/admin/camps/', '/portal/admin/registrations/', '/portal/admin/leaders'].some((p) => pathname.startsWith(p));
 
   React.useEffect(() => {
-    if (!isAmbiguousAnalyticsPath) return;
     const supabase = createClient();
     supabase.rpc('current_staff_role').then(({ data }) => setResolvedRole(data ?? null));
-  }, [isAmbiguousAnalyticsPath]);
+    supabase.rpc('has_leader_pool_access').then(({ data }) => setPoolAccess(data === true));
+  }, []);
 
-  const isSuperAdmin = isAmbiguousAnalyticsPath
-    ? resolvedRole === 'super_admin'
-    : pathname.startsWith('/portal/super-admin');
-  const links = isSuperAdmin ? superAdminLinks : adminLinks;
+  const isDirector = pathname.startsWith('/portal/director') || resolvedRole === 'camp_director';
+  const isSuperAdmin = !isDirector && (isSharedPath ? resolvedRole === 'super_admin' : pathname.startsWith('/portal/super-admin'));
+  const links = isDirector ? directorLinks : isSuperAdmin ? superAdminLinks : poolAccess ? [...adminLinks, leadersLink] : adminLinks;
   const currentTab = searchParams.get('tab') ?? 'overview';
 
   async function handleLogout() {
