@@ -12,7 +12,7 @@ export default async function DirectorRosterPage() {
       <h1 className="mb-6 font-display text-2xl font-extrabold text-foreground sm:text-3xl">My Camp Roster</h1>
       <CampLeadersPanel
         rosterUrl="/api/portal/director/camp-roster"
-        removeUrl={(id) => `/api/portal/director/camp-roster/${id}/remove`}
+        removeBase="/api/portal/director/camp-roster"
         directoryUrl="/api/portal/director/leaders"
         profileBase="/portal/director/leaders"
       />

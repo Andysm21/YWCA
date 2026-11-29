@@ -139,7 +139,7 @@ export function CampDetailContent({
         <div className="mt-6">
           <CampLeadersPanel
             rosterUrl={`/api/portal/camps/${camp.id}/leaders`}
-            removeUrl={(id) => `/api/portal/camps/${camp.id}/leaders/${id}/remove`}
+            removeBase={`/api/portal/camps/${camp.id}/leaders`}
             directoryUrl="/api/portal/leaders"
             profileBase="/portal/admin/leaders"
             canEditRequirement

@@ -27,10 +27,11 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
  * `endpoints` decides which API family is called, so the same UI never reaches another camp's data.
  */
 export function CampLeadersPanel({
-  rosterUrl, removeUrl, directoryUrl, profileBase, canEditRequirement, requirementUrl, campIdForDirectorMgmt,
+  rosterUrl, removeBase, directoryUrl, profileBase, canEditRequirement, requirementUrl, campIdForDirectorMgmt,
 }: {
   rosterUrl: string;
-  removeUrl: (assignmentId: string) => string;
+  /** removal posts to `${removeBase}/${assignmentId}/remove` (a string, because functions can't cross the server->client boundary) */
+  removeBase: string;
   directoryUrl: string;
   profileBase: string;
   canEditRequirement?: boolean;
@@ -86,7 +87,7 @@ export function CampLeadersPanel({
     const row = removing;
     setBusyId(row.id);
     try {
-      const res = await fetch(removeUrl(row.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
+      const res = await fetch(`${removeBase}/${row.id}/remove`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || 'Removal failed');
       setRemoving(null); setReason(''); await load();
