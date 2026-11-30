@@ -5,6 +5,6 @@ export const metadata = { title: 'Leader — YWCA Camp Portal' };
 export const dynamic = 'force-dynamic';
 
 export default async function LeaderPage({ params }: { params: { id: string } }) {
-  await requirePoolPage();
-  return <LeaderProfile leaderId={params.id} manager backHref="/portal/admin/leaders" />;
+  const { role } = await requirePoolPage();
+  return <LeaderProfile leaderId={params.id} manager superAdmin={role === 'super_admin'} backHref="/portal/admin/leaders" />;
 }

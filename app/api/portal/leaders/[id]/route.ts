@@ -4,6 +4,8 @@ import { writeAuditLog } from '@/lib/audit';
 import { loadLeaderCards, loadSeasons, defaultSeasonId } from '@/lib/leaders/server';
 import { parseLeader } from '@/lib/leaders/validation';
 import { normalizePhone } from '@/lib/leaders/types';
+import { createServiceClient } from '@/utils/supabase/service';
+import { LEADER_PHOTO_BUCKET } from '@/lib/leaders/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,5 +94,33 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   } catch (err) {
     console.error('[leader PATCH]', err);
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Unexpected server error' }, { status: 500 });
+  }
+}
+
+/**
+ * Permanently delete one leader. Leaders with assignment history are blocked (archive them instead)
+ * unless the caller is Super Admin and sends ?force=1, which also erases that history.
+ */
+export async function DELETE(request: Request, { params }: { params: { id: string } }) {
+  const auth = await requirePoolManager();
+  if (!auth.ok) return auth.response;
+  try {
+    const force = new URL(request.url).searchParams.get('force') === '1' && auth.role === 'super_admin';
+    const svc = createServiceClient();
+    const { data: leader } = await svc.from('leaders').select('id, leader_number, full_name, photo_path').eq('id', params.id).maybeSingle();
+    if (!leader) return NextResponse.json({ error: 'Leader not found' }, { status: 404 });
+    const { count } = await svc.from('leader_camp_assignments').select('id', { count: 'exact', head: true }).eq('leader_id', params.id);
+    if ((count ?? 0) > 0) {
+      if (!force) return NextResponse.json({ error: 'This leader has camp assignment history, so it is kept. Archive instead' + (auth.role === 'super_admin' ? ', or delete anyway to erase the history.' : '.'), hasHistory: true }, { status: 409 });
+      await svc.from('leader_camp_assignments').delete().eq('leader_id', params.id);
+    }
+    const { error } = await svc.from('leaders').delete().eq('id', params.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (leader.photo_path) await svc.storage.from(LEADER_PHOTO_BUCKET).remove([leader.photo_path]);
+    await writeAuditLog(auth.supabase, auth.userId, 'leader_deleted', 'leader', params.id, { leader_number: leader.leader_number, full_name: leader.full_name, forced: force });
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error('[leader DELETE]', err);
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Delete failed' }, { status: 500 });
   }
 }

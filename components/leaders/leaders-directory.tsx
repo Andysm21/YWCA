@@ -2,11 +2,15 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Loader2, Search, SlidersHorizontal, X, UserPlus, Users, UserCheck, UserMinus, Ban, Archive, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Loader2, Search, SlidersHorizontal, X, UserPlus, Users, UserCheck, UserMinus, Ban, Archive, ChevronLeft, ChevronRight, LayoutGrid, List, Pencil, Trash2, FileSpreadsheet, Sparkles, MoreHorizontal, Network, Tags, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StatCard } from '@/components/shared/stat-card';
 import { LeaderAvatar, SpecialtyChip, AvailabilityPill, LocationLine, occupationLine } from '@/components/leaders/leader-bits';
+import { ConfirmDialog, type ConfirmState } from '@/components/portal/confirm-dialog';
+import { LeadersImportDialog } from '@/components/leaders/leaders-import-dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { LeaderCard, LeaderSummary, SeasonOption } from '@/lib/leaders/types';
 
@@ -25,12 +29,14 @@ const EMPTY: Filters = { q: '', sort: 'name', profile: 'active', gender: '', loc
 const selectCls = 'h-9 w-full rounded-xl border border-input bg-background/50 px-2.5 text-sm';
 
 export function LeadersDirectory({
-  apiBase, profileBase, manager, fixedSeasonId, assign, compact,
+  apiBase, profileBase, manager, superAdmin, fixedSeasonId, assign, compact,
 }: {
   apiBase: string;
   profileBase: string;
   /** true for Super Admin / authorized Admin: shows create + specialties + inactive filter */
   manager: boolean;
+  /** Super Admin only: shows Delete all */
+  superAdmin?: boolean;
   /** lock the season (assignment picker for one camp) */
   fixedSeasonId?: string;
   /** shows an Assign button on each eligible card */
@@ -45,6 +51,16 @@ export function LeadersDirectory({
   const [error, setError] = React.useState<string | null>(null);
   const [showFilters, setShowFilters] = React.useState(false);
   const [debouncedQ, setDebouncedQ] = React.useState('');
+  const [view, setView] = React.useState<'grid' | 'table'>('grid');
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [confirm, setConfirm] = React.useState<ConfirmState>(null);
+  const [wipeOpen, setWipeOpen] = React.useState(false);
+  const [wipeText, setWipeText] = React.useState('');
+  const [toolBusy, setToolBusy] = React.useState(false);
+  const [notice, setNotice] = React.useState<{ ok: boolean; text: string } | null>(null);
+
+  React.useEffect(() => { try { const v = localStorage.getItem('leaders-view'); if (v === 'grid' || v === 'table') setView(v); } catch { /* ignore */ } }, []);
+  const pickView = (v: 'grid' | 'table') => { setView(v); try { localStorage.setItem('leaders-view', v); } catch { /* ignore */ } };
 
   React.useEffect(() => { const t = setTimeout(() => setDebouncedQ(filters.q), 300); return () => clearTimeout(t); }, [filters.q]);
 
@@ -83,6 +99,23 @@ export function LeadersDirectory({
   // Reload after an assignment changes counts (parent flips busyId / disabledIds).
   React.useEffect(() => { if (assign && !assign.busyId) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [assign?.busyId, assign?.disabledIds]);
 
+  async function tool(url: string, method: string, body?: object, okText?: (j: any) => string) {
+    setToolBusy(true); setNotice(null);
+    try {
+      const r = await fetch(url, { method, ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Action failed');
+      setNotice({ ok: true, text: okText ? okText(j) : 'Done.' });
+      await load();
+    } catch (e) { setNotice({ ok: false, text: e instanceof Error ? e.message : 'Action failed' }); }
+    finally { setToolBusy(false); }
+  }
+  const askDelete = (l: LeaderCard) => setConfirm({
+    title: `Delete ${l.full_name}?`,
+    description: 'This permanently deletes the leader profile. Leaders with camp history cannot be deleted (archive them instead).' + (superAdmin ? ' As Super Admin you can delete from the profile page with the history.' : ''),
+    onConfirm: () => tool(`${apiBase}/${l.id}`, 'DELETE', undefined, () => `${l.full_name} deleted.`),
+  });
+
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); };
   const toggle = (k: 'specialties' | 'campTypes' | 'seasons', v: string) => set(k, filters[k].includes(v) ? filters[k].filter((x) => x !== v) : [...filters[k], v]);
   const activeCount = [filters.gender, filters.location, filters.country, filters.city, filters.occupation, filters.availability, filters.ageMin, filters.ageMax, filters.minCamps, filters.maxCamps].filter(Boolean).length + filters.specialties.length + filters.campTypes.length + filters.seasons.length + (filters.profile !== 'active' ? 1 : 0);
@@ -93,19 +126,41 @@ export function LeadersDirectory({
     <div>
       {!compact && (
         <>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="font-display text-2xl font-extrabold text-foreground sm:text-3xl">Leaders Pool</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Permanent leader profiles. Availability below is for the selected season only.</p>
-            </div>
-            {manager && (
-              <div className="flex flex-wrap gap-2">
-                <Button asChild variant="outline" className="rounded-full border-border/60 bg-card/50"><Link href="/portal/admin/leaders/specialties">Specialties</Link></Button>
-                <Button asChild variant="outline" className="rounded-full border-border/60 bg-card/50"><Link href="/portal/admin/leaders/history">Assignment history</Link></Button>
-                <Button asChild className="rounded-full glow-orange"><Link href="/portal/admin/leaders/new"><UserPlus className="mr-2 h-4 w-4" /> Add leader</Link></Button>
+          <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-primary/15 via-card/60 to-card/30 p-5 sm:p-7">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-xl">
+                <h1 className="font-display text-2xl font-extrabold text-foreground sm:text-3xl">Leaders Pool</h1>
+                <p className="mt-1.5 text-sm text-muted-foreground">Permanent leader profiles. Availability shown is for the selected season only.</p>
               </div>
-            )}
+              {manager && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button asChild variant="outline" className="rounded-full border-border/60 bg-card/60"><Link href="/portal/admin/leaders/overview"><Network className="mr-2 h-4 w-4" /> Camps overview</Link></Button>
+                  <Button variant="outline" className="rounded-full border-border/60 bg-card/60" onClick={() => setImportOpen(true)}><FileSpreadsheet className="mr-2 h-4 w-4" /> Import Excel</Button>
+                  <Button asChild className="rounded-full glow-orange"><Link href="/portal/admin/leaders/new"><UserPlus className="mr-2 h-4 w-4" /> Add leader</Link></Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="h-10 w-10 rounded-full border-border/60 bg-card/60" aria-label="More tools" disabled={toolBusy}>{toolBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}</Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuItem asChild><Link href="/portal/admin/leaders/specialties"><Tags className="mr-2 h-4 w-4" /> Specialties</Link></DropdownMenuItem>
+                      <DropdownMenuItem asChild><Link href="/portal/admin/leaders/history"><History className="mr-2 h-4 w-4" /> Assignment history</Link></DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setConfirm({ title: 'Add 20 test leaders?', description: 'Adds 20 clearly-fake leaders (phones 0100000xxxx, tagged [TEST DATA]) so you can try the feature. Safe to repeat — existing ones are skipped.', onConfirm: () => tool(`${apiBase}/seed`, 'POST', undefined, (j) => `Added ${j.created} test leaders${j.skipped ? ` (${j.skipped} already existed)` : ''}.`) })}><Sparkles className="mr-2 h-4 w-4" /> Add 20 test leaders</DropdownMenuItem>
+                      {superAdmin && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-rose-500 focus:text-rose-500" onClick={() => { setWipeText(''); setWipeOpen(true); }}><Trash2 className="mr-2 h-4 w-4" /> Delete ALL leaders…</DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
+            </div>
           </div>
+          {notice && (
+            <div className={cn('mt-4 flex items-center justify-between gap-3 rounded-2xl border p-3 text-sm', notice.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500' : 'border-rose-500/30 bg-rose-500/10 text-rose-400')}>
+              <span>{notice.text}</span><button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><X className="h-4 w-4" /></button>
+            </div>
+          )}
 
           <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-5">
             <StatCard icon={Users} label="Active leaders" value={data?.summary.totalActive ?? '–'} sublabel="permanent pool" accent="orange" />
@@ -135,6 +190,12 @@ export function LeadersDirectory({
           <option value="age_desc">Oldest</option>
           <option value="newest">Newest added</option>
         </select>
+        {!compact && (
+          <div className="inline-flex overflow-hidden rounded-full border border-border/60 bg-card/50" role="group" aria-label="View">
+            <button type="button" aria-label="Card view" aria-pressed={view === 'grid'} onClick={() => pickView('grid')} className={cn('px-3 py-2', view === 'grid' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}><LayoutGrid className="h-4 w-4" /></button>
+            <button type="button" aria-label="Table view" aria-pressed={view === 'table'} onClick={() => pickView('table')} className={cn('px-3 py-2', view === 'table' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}><List className="h-4 w-4" /></button>
+          </div>
+        )}
         <Button variant="outline" className="rounded-full border-border/60 bg-card/50" onClick={() => setShowFilters((v) => !v)}>
           <SlidersHorizontal className="mr-2 h-4 w-4" /> Filters{activeCount ? ` (${activeCount})` : ''}
         </Button>
@@ -208,12 +269,39 @@ export function LeadersDirectory({
             {loading ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : 'No leaders match these filters.'}
           </div>
         ) : (
+          view === 'table' && !compact ? (
+            <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card/50">
+              <table className="w-full min-w-[760px] text-sm">
+                <thead><tr className="border-b border-border/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3 font-semibold">Leader</th><th className="px-3 py-3 font-semibold">Phone</th><th className="px-3 py-3 font-semibold">Location</th><th className="px-3 py-3 font-semibold">Specialties</th><th className="px-3 py-3 font-semibold">Season</th><th className="px-3 py-3 font-semibold">Camps</th>{manager && <th className="px-3 py-3 text-right font-semibold">Actions</th>}
+                </tr></thead>
+                <tbody>
+                  {data.leaders.map((l) => (
+                    <tr key={l.id} className={cn('border-b border-border/40 last:border-0 hover:bg-muted/20', l.profile_status !== 'active' && 'opacity-60')}>
+                      <td className="px-4 py-2.5"><Link href={`${profileBase}/${l.id}`} className="flex items-center gap-3"><LeaderAvatar leader={l} size={36} /><div className="min-w-0"><p className="truncate font-semibold text-foreground">{l.full_name}</p><p className="text-xs text-muted-foreground">{l.leader_number} · {l.age} · {l.gender === 'female' ? 'F' : 'M'}{l.profile_status !== 'active' ? ` · ${l.profile_status}` : ''}</p></div></Link></td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{l.phone}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{[l.city, l.country].filter(Boolean).join(', ')}</td>
+                      <td className="px-3 py-2.5"><div className="flex max-w-[220px] flex-wrap gap-1">{l.specialties.map((s) => <SpecialtyChip key={s.id} s={s} />)}</div></td>
+                      <td className="px-3 py-2.5"><AvailabilityPill value={l.availability} /></td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{l.total_camps}</td>
+                      {manager && <td className="px-3 py-2.5"><div className="flex justify-end gap-1">
+                        <Button asChild variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label={`Edit ${l.full_name}`}><Link href={`${profileBase}/${l.id}/edit`}><Pencil className="h-4 w-4" /></Link></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full text-rose-500 hover:text-rose-500" aria-label={`Delete ${l.full_name}`} onClick={() => askDelete(l)}><Trash2 className="h-4 w-4" /></Button>
+                      </div></td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
           <div className={cn('grid gap-4 sm:grid-cols-2', !compact && 'xl:grid-cols-3')}>
             {data.leaders.map((l) => {
               const full = l.availability === 'full';
               const blocked = full || l.profile_status !== 'active' || assign?.disabledIds?.has(l.id);
+              const bar = l.availability === 'available' ? 'bg-emerald-500' : l.availability === 'one_left' ? 'bg-amber-500' : 'bg-rose-500';
               return (
-                <div key={l.id} className={cn('flex flex-col rounded-2xl border border-border/60 bg-card/50 p-4 transition-colors', (full || l.profile_status !== 'active') && 'opacity-60')}>
+                <div key={l.id} className={cn('group relative flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/50 p-4 pt-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md', l.profile_status !== 'active' && 'opacity-60')}>
+                  <span className={cn('absolute inset-x-0 top-0 h-1', bar)} />
                   <Link href={`${profileBase}/${l.id}`} className="flex items-start gap-3">
                     <LeaderAvatar leader={l} />
                     <div className="min-w-0 flex-1">
@@ -229,6 +317,12 @@ export function LeadersDirectory({
                     <span className="text-xs text-muted-foreground">{l.total_camps} camp{l.total_camps === 1 ? '' : 's'} · {l.total_seasons} season{l.total_seasons === 1 ? '' : 's'}</span>
                   </div>
                   {l.profile_status !== 'active' && <p className="mt-2 text-xs font-semibold capitalize text-amber-500">{l.profile_status}</p>}
+                  {manager && !assign && (
+                    <div className="mt-3 flex gap-2 border-t border-border/40 pt-3">
+                      <Button asChild variant="outline" size="sm" className="flex-1 rounded-full border-border/60"><Link href={`${profileBase}/${l.id}/edit`}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Link></Button>
+                      <Button variant="outline" size="sm" className="rounded-full border-rose-500/30 text-rose-500 hover:bg-rose-500/10 hover:text-rose-500" aria-label={`Delete ${l.full_name}`} onClick={() => askDelete(l)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    </div>
+                  )}
                   {assign && (
                     <Button size="sm" className="mt-3 rounded-full" disabled={blocked || assign.busyId === l.id} onClick={() => assign.onAssign(l)}>
                       {assign.busyId === l.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
@@ -239,6 +333,7 @@ export function LeadersDirectory({
               );
             })}
           </div>
+          )
         )}
       </div>
 
@@ -251,6 +346,20 @@ export function LeadersDirectory({
           </div>
         </div>
       )}
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+      {manager && <LeadersImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={load} />}
+      <Dialog open={wipeOpen} onOpenChange={setWipeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-rose-500">Delete ALL leaders?</DialogTitle>
+            <DialogDescription>This permanently erases every leader profile, their photos, notes and all camp assignment history. It cannot be undone. Type <b>DELETE ALL</b> to confirm.</DialogDescription>
+          </DialogHeader>
+          <Input value={wipeText} onChange={(e) => setWipeText(e.target.value)} placeholder="DELETE ALL" className="rounded-xl" />
+          <Button disabled={wipeText !== 'DELETE ALL' || toolBusy} className="rounded-full bg-rose-500 text-white hover:bg-rose-600" onClick={() => { setWipeOpen(false); tool(`${apiBase}/delete-all`, 'POST', { confirm: 'DELETE ALL' }, (j) => `Deleted ${j.deleted} leaders.`); }}>
+            {toolBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />} Delete everything
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

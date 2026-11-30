@@ -14,7 +14,7 @@ type Hist = { id: string; camp_label: string | null; status: string; assigned_by
 
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function LeaderProfile({ leaderId, manager, backHref }: { leaderId: string; manager: boolean; backHref: string }) {
+export function LeaderProfile({ leaderId, manager, superAdmin, backHref }: { leaderId: string; manager: boolean; superAdmin?: boolean; backHref: string }) {
   const router = useRouter();
   const [data, setData] = React.useState<{ leader: LeaderCard; history: Hist[]; internal_notes: string | null } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -47,6 +47,21 @@ export function LeaderProfile({ leaderId, manager, backHref }: { leaderId: strin
     if (!file) return;
     const fd = new FormData(); fd.append('file', await shrinkImage(file, 900, 0.82));
     call(`/api/portal/leaders/${leaderId}/photo`, 'POST', fd);
+  }
+
+  async function remove(force: boolean) {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/portal/leaders/${leaderId}${force ? '?force=1' : ''}`, { method: 'DELETE' });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 409 && j.hasHistory && superAdmin && !force) {
+        setBusy(false);
+        setConfirm({ title: 'Delete anyway?', description: 'This leader has camp assignment history. Deleting permanently erases that history too. Archive instead if you want to keep it.', onConfirm: () => remove(true) });
+        return;
+      }
+      if (!r.ok) throw new Error(j.error || 'Delete failed');
+      router.push(backHref); router.refresh();
+    } catch (e) { setConfirm({ title: 'Could not delete', description: e instanceof Error ? e.message : 'Delete failed', onConfirm: () => {} }); setBusy(false); }
   }
 
   if (error) return <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-400">{error}</div>;
@@ -86,6 +101,7 @@ export function LeaderProfile({ leaderId, manager, backHref }: { leaderId: strin
             {l.profile_status === 'active'
               ? <Button variant="outline" disabled={busy} className="rounded-full border-border/60 text-amber-500" onClick={() => setConfirm({ title: `Archive ${l.full_name}?`, description: 'Archived leaders cannot receive new assignments and leave the normal directory. Existing assignments and all history are kept. You can reactivate them any time.', onConfirm: () => call(`/api/portal/leaders/${l.id}/archive`) })}><Archive className="mr-2 h-4 w-4" /> Archive</Button>
               : <Button variant="outline" disabled={busy} className="rounded-full border-border/60" onClick={() => call(`/api/portal/leaders/${l.id}/reactivate`)}><RotateCcw className="mr-2 h-4 w-4" /> Reactivate</Button>}
+            <Button variant="outline" disabled={busy} className="rounded-full border-rose-500/30 text-rose-500 hover:text-rose-500" onClick={() => setConfirm({ title: `Delete ${l.full_name}?`, description: 'This permanently deletes the profile, photo and notes. It cannot be undone.', onConfirm: () => remove(false) })}><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
           </div>
         )}
       </div>
