@@ -4,42 +4,19 @@ import { requirePoolManager } from '@/lib/auth/require-staff';
 import { writeAuditLog } from '@/lib/audit';
 import { parseLeader } from '@/lib/leaders/validation';
 import { normalizePhone } from '@/lib/leaders/types';
+import { IMPORT_MAX_ROWS, buildImportWorkbook } from '@/lib/leaders/import-template';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_ROWS = 500;
+const MAX_ROWS = IMPORT_MAX_ROWS;
 const MAX_BYTES = 4 * 1024 * 1024;
 
-const COLUMNS = [
-  'Full Name', 'Phone', 'Gender', 'Date of Birth', 'Location', 'Current Status',
-  'University', 'Faculty', 'Major', 'Employer', 'Job Title', 'Specialties', 'Details',
-] as const;
-
-/** Downloads the blank Excel template (one example row + notes sheet). */
+/** Downloads the blank Excel template: dropdowns for every enum column, fed by the live specialty list. */
 export async function GET() {
   const auth = await requirePoolManager();
   if (!auth.ok) return auth.response;
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Leaders');
-  ws.addRow([...COLUMNS]);
-  ws.addRow(['Mariam Adel', '01012345678', 'Female', '2002-03-14', 'Egypt', 'Studying', 'Cairo University', 'Arts', 'English Literature', '', '', 'Arts & Crafts, Drama', 'Led the arts corner last summer']);
-  ws.addRow(['Karim Nabil', '01198765432', 'Male', '1999-10-08', 'Egypt', 'Working', '', '', '', 'TechWave', 'Developer', 'Games, Leadership', '']);
-  ws.addRow(['Dina Mostafa', '+971501234567', 'Female', '2000-04-27', 'Abroad', 'Both', 'AUC', 'Business', 'Marketing', 'Global Events', 'Coordinator', 'Leadership', 'Available only in July']);
-  ws.getRow(1).font = { bold: true };
-  ws.columns.forEach((c) => { c.width = 18; });
-  const help = wb.addWorksheet('Instructions');
-  [
-    'Delete the 3 example rows before importing, or they will be added as real leaders.',
-    'Required: Full Name, Phone, Gender, Date of Birth, Location.',
-    'Gender: Female or Male.',
-    'Date of Birth: a real Excel date or text like 2001-05-20 (also accepts 20/05/2001).',
-    'Location: Egypt (lives in Egypt) or Abroad.',
-    'Current Status (optional): Studying, Working or Both.',
-    'Specialties (optional): comma-separated names matching the Specialties page, e.g. "Sports, First Aid".',
-    'Phones that already exist in the pool (or repeat in the file) are skipped, never overwritten.',
-    `Max ${MAX_ROWS} rows per file.`,
-  ].forEach((t) => help.addRow([t]));
-  help.getColumn(1).width = 110;
+  const { data: specs } = await auth.supabase.from('leader_specialties').select('name').eq('is_active', true).order('name');
+  const wb = buildImportWorkbook((specs ?? []).map((s: any) => s.name as string));
   const buf = await wb.xlsx.writeBuffer();
   return new NextResponse(buf as ArrayBuffer, {
     headers: {
@@ -132,7 +109,7 @@ export async function POST(request: Request) {
       seen.add(norm);
       created++;
 
-      const wanted = get(row, 'specialties').split(',').map((s) => s.trim()).filter(Boolean);
+      const wanted = [get(row, 'specialties'), get(row, 'specialty 1'), get(row, 'specialty 2'), get(row, 'specialty 3')].join(',').split(',').map((s) => s.trim()).filter(Boolean);
       const ids: string[] = [];
       for (const w of wanted) {
         const id = specByName.get(w.toLowerCase());
