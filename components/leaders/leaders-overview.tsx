@@ -3,11 +3,11 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Loader2, Phone, UserX, CalendarDays } from 'lucide-react';
-import { LeaderAvatar, SpecialtyChip } from '@/components/leaders/leader-bits';
+import { LeaderAvatar, SpecialtyChip, AttendanceBadge } from '@/components/leaders/leader-bits';
 import { cn } from '@/lib/utils';
 import type { SeasonOption, SpecialtyTag } from '@/lib/leaders/types';
 
-type L = { assignment_id: string; id: string; full_name: string; leader_number: string; phone: string; gender: 'female' | 'male'; age: number; photo_url: string | null; specialties: SpecialtyTag[]; season_count: number };
+type L = { assignment_id: string; attendance_type?: string | null; attendance_start?: string | null; attendance_end?: string | null; id: string; full_name: string; leader_number: string; phone: string; gender: 'female' | 'male'; age: number; photo_url: string | null; specialties: SpecialtyTag[]; season_count: number };
 type C = { id: string; name: string; date_start: string; date_end: string; capacity: number; required: number; assigned: number; leaders: L[]; state: 'no_target' | 'over' | 'complete' | 'needs_more' };
 type Data = { seasons: SeasonOption[]; seasonId: string | null; camps: C[]; unassigned: { id: string; full_name: string; leader_number: string; specialties: SpecialtyTag[] }[]; totals: { camps: number; required: number; assigned: number } };
 
@@ -82,7 +82,7 @@ export function LeadersOverview() {
                               <LeaderAvatar leader={l} size={40} />
                               <div className="min-w-0 flex-1">
                                 <Link href={`/portal/admin/leaders/${l.id}`} className="block truncate text-sm font-semibold text-foreground hover:text-primary">{l.full_name}</Link>
-                                <div className="mt-0.5 flex flex-wrap gap-1">{l.specialties.slice(0, 3).map((s) => <SpecialtyChip key={s.id} s={s} />)}</div>
+                                <div className="mt-0.5 flex flex-wrap gap-1"><AttendanceBadge type={l.attendance_type} start={l.attendance_start} end={l.attendance_end} />{l.specialties.slice(0, 3).map((s) => <SpecialtyChip key={s.id} s={s} />)}</div>
                               </div>
                               <a href={`tel:${l.phone}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"><Phone className="h-3 w-3" /> {l.phone}</a>
                               <span className="hidden text-[11px] text-muted-foreground sm:block">{l.season_count}/2</span>

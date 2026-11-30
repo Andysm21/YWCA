@@ -144,3 +144,18 @@ export async function checkDriveConnection(): Promise<{ ok: true; folderName: st
     return { ok: false, reason, detail: `${typeof code === 'string' ? code : ''} ${message}`.trim().slice(0, 300) };
   }
 }
+
+/** Resolves (creating if needed) the /Leaders folder directly under the shared root folder — leader profile photos live here. */
+export async function getOrCreateLeadersFolder(): Promise<string> {
+  const drive = getDriveClient();
+  return ensureFolder(drive, ROOT_FOLDER_ID!, 'Leaders');
+}
+
+/** Deletes a Drive file; never throws (a leftover photo must not block deleting a leader). */
+export async function deleteDriveFile(fileId: string): Promise<void> {
+  try {
+    await getDriveClient().files.delete({ fileId });
+  } catch (err) {
+    console.error('[drive] delete failed', fileId, err instanceof Error ? err.message : err);
+  }
+}

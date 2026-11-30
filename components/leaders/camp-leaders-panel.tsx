@@ -9,14 +9,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog, type ConfirmState } from '@/components/portal/confirm-dialog';
 import { LeadersDirectory } from '@/components/leaders/leaders-directory';
-import { LeaderAvatar, SpecialtyChip } from '@/components/leaders/leader-bits';
+import { LeaderAvatar, SpecialtyChip, AttendanceBadge, ATTENDANCE_LABEL, type AttendanceType } from '@/components/leaders/leader-bits';
 import { DirectorManagement } from '@/components/leaders/director-management';
 import { cn } from '@/lib/utils';
 import type { LeaderCard } from '@/lib/leaders/types';
 
-type RosterRow = { id: string; leader_id: string; status: string; assigned_by_name: string | null; assigned_at: string; removed_at: string | null; removed_by_name: string | null; removal_reason: string | null; leader: LeaderCard | null };
+type RosterRow = { id: string; leader_id: string; status: string; attendance_type?: string | null; attendance_start?: string | null; attendance_end?: string | null; assigned_by_name: string | null; assigned_at: string; removed_at: string | null; removed_by_name: string | null; removal_reason: string | null; leader: LeaderCard | null };
 type RosterData = {
-  camp: { id: string; name: string; seasonId: string; seasonLabel: string; seasonStatus: string; requiredLeaders: number };
+  camp: { id: string; name: string; seasonId: string; seasonLabel: string; seasonStatus: string; requiredLeaders: number; dateStart: string; dateEnd: string };
   roster: RosterRow[]; assigned: number; required: number; remaining: number; state: 'no_target' | 'needs_more' | 'complete' | 'over';
 };
 
@@ -63,23 +63,38 @@ export function CampLeadersPanel({
   const assignedIds = React.useMemo(() => new Set((data?.roster ?? []).filter((r) => r.status === 'active').map((r) => r.leader_id)), [data]);
   const closed = data?.camp.seasonStatus === 'closed';
 
+  const [picking, setPicking] = React.useState<LeaderCard | null>(null);
+  const [attType, setAttType] = React.useState<AttendanceType | ''>('');
+  const [attStart, setAttStart] = React.useState('');
+  const [attEnd, setAttEnd] = React.useState('');
+  const [pickError, setPickError] = React.useState<string | null>(null);
+
   function askAssign(l: LeaderCard) {
-    if (!data) return;
-    setConfirm({
-      title: `Assign ${l.full_name} to ${data.camp.name}?`,
-      description: `${l.leader_number} · ${l.age} yrs · currently ${l.season_count}/2 camps in ${data.camp.seasonLabel}. After this: ${l.season_count + 1}/2 (${l.season_count + 1 >= 2 ? 'fully booked' : 'one slot left'}). Camp roster: ${data.assigned} → ${data.assigned + 1}${data.required ? ` of ${data.required} required` : ''}.`,
-      onConfirm: async () => {
-        setBusyId(l.id); setNotice(null);
-        try {
-          const res = await fetch(rosterUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leader_id: l.id }) });
-          const j = await res.json();
-          if (!res.ok) throw new Error(j.error || 'Assignment failed');
-          if (j.overTarget) setNotice('Heads up: this camp now has more leaders than its target. The assignment was still saved.');
-          await load();
-        } catch (e) { setNotice(e instanceof Error ? e.message : 'Assignment failed'); await load(); }
-        finally { setBusyId(null); }
-      },
-    });
+    setPicking(l); setAttType(''); setAttStart(''); setAttEnd(''); setPickError(null);
+  }
+
+  async function submitAssign() {
+    if (!data || !picking) return;
+    if (!attType) { setPickError('Choose Full camp, Weekender or Partial.'); return; }
+    const camp = data.camp;
+    const start = attType === 'full_camp' ? camp.dateStart : attStart;
+    const end = attType === 'full_camp' ? camp.dateEnd : attEnd;
+    if (attType !== 'full_camp') {
+      if (!start || !end) { setPickError('Type the start and end dates.'); return; }
+      if (end < start) { setPickError('End date must be on or after the start date.'); return; }
+      if (start < camp.dateStart.slice(0, 10) || end > camp.dateEnd.slice(0, 10)) { setPickError(`Dates must be inside the camp dates (${fmt(camp.dateStart)} – ${fmt(camp.dateEnd)}).`); return; }
+    }
+    const l = picking;
+    setPickError(null); setBusyId(l.id); setNotice(null);
+    try {
+      const res = await fetch(rosterUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leader_id: l.id, attendance_type: attType, start_date: attType === 'full_camp' ? undefined : start, end_date: attType === 'full_camp' ? undefined : end }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || 'Assignment failed');
+      if (j.overTarget) setNotice('Heads up: this camp now has more leaders than its target. The assignment was still saved.');
+      setPicking(null);
+      await load();
+    } catch (e) { setPickError(e instanceof Error ? e.message : 'Assignment failed'); await load(); }
+    finally { setBusyId(null); }
   }
 
   async function doRemove() {
@@ -155,6 +170,7 @@ export function CampLeadersPanel({
                 <p className="text-xs text-muted-foreground">{r.leader.age} yrs · {r.leader.leader_number}</p>
                 <a href={`tel:${r.leader.phone}`} className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary"><Phone className="h-3 w-3" /> {r.leader.phone}</a>
                 {r.leader.specialties.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{r.leader.specialties.map((s) => <SpecialtyChip key={s.id} s={s} />)}</div>}
+                <div className="mt-2"><AttendanceBadge type={r.attendance_type} start={r.attendance_start} end={r.attendance_end} /></div>
                 <p className="mt-2 text-[11px] text-muted-foreground">Assigned {fmt(r.assigned_at)}{r.assigned_by_name ? ` by ${r.assigned_by_name}` : ''} · {r.leader.season_count}/2 this season</p>
               </div>
               {!closed && <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-rose-400" aria-label={`Remove ${r.leader.full_name}`} disabled={busyId === r.id} onClick={() => { setReason(''); setRemoving(r); }}><Trash2 className="h-4 w-4" /></Button>}
@@ -186,6 +202,41 @@ export function CampLeadersPanel({
           <DialogFooter>
             <Button variant="ghost" className="rounded-full" onClick={() => setRemoving(null)}>Cancel</Button>
             <Button className="rounded-full bg-rose-500 text-white hover:bg-rose-600" disabled={busyId === removing?.id} onClick={doRemove}>Remove from camp</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(picking)} onOpenChange={(o) => !o && setPicking(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Assign {picking?.full_name} to {data.camp.name}</DialogTitle>
+            <DialogDescription>
+              {picking ? `${picking.leader_number} · currently ${picking.season_count}/2 camps in ${data.camp.seasonLabel}. After this: ${picking.season_count + 1}/2.` : ''}
+              {' '}How will they attend? Camp runs {fmt(data.camp.dateStart)} – {fmt(data.camp.dateEnd)}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Attendance type">
+            {(['full_camp', 'weekender', 'partial'] as AttendanceType[]).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={attType === t} onClick={() => { setAttType(t); setPickError(null); }}
+                className={cn('rounded-xl border px-2 py-3 text-sm font-semibold transition-colors', attType === t ? 'border-primary bg-primary/15 text-primary' : 'border-border/60 text-muted-foreground hover:text-foreground')}>
+                {ATTENDANCE_LABEL[t]}
+              </button>
+            ))}
+          </div>
+          {attType === 'full_camp' && <p className="rounded-xl border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">Full camp uses the camp dates: {fmt(data.camp.dateStart)} – {fmt(data.camp.dateEnd)}.</p>}
+          {(attType === 'weekender' || attType === 'partial') && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs text-muted-foreground">From
+                <Input type="date" value={attStart} min={data.camp.dateStart.slice(0, 10)} max={data.camp.dateEnd.slice(0, 10)} onChange={(e) => { setAttStart(e.target.value); if (!attEnd || attEnd < e.target.value) setAttEnd(e.target.value); }} className="rounded-xl" /></label>
+              <label className="space-y-1 text-xs text-muted-foreground">To
+                <Input type="date" value={attEnd} min={attStart || data.camp.dateStart.slice(0, 10)} max={data.camp.dateEnd.slice(0, 10)} onChange={(e) => setAttEnd(e.target.value)} className="rounded-xl" /></label>
+            </div>
+          )}
+          {pickError && <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-400">{pickError}</p>}
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setPicking(null)}>Cancel</Button>
+            <Button className="rounded-full" disabled={!attType || (picking ? busyId === picking.id : false)} onClick={submitAssign}>
+              {picking && busyId === picking.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Assign leader
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

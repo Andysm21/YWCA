@@ -22,12 +22,14 @@ export async function GET() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Leaders');
   ws.addRow([...COLUMNS]);
-  ws.addRow(['Example Leader', '01012345678', 'Female', '2001-05-20', 'Egypt', 'Cairo', 'Egypt', 'Studying', 'Cairo University', 'Arts', 'English', '', '', 'Sports, First Aid', 'Optional notes']);
+  ws.addRow(['Mariam Adel', '01012345678', 'Female', '2002-03-14', 'Egypt', 'Cairo', 'Egypt', 'Studying', 'Cairo University', 'Arts', 'English Literature', '', '', 'Arts & Crafts, Drama', 'Led the arts corner last summer']);
+  ws.addRow(['Karim Nabil', '01198765432', 'Male', '1999-10-08', 'Egypt', 'Giza', 'Egypt', 'Working', '', '', '', 'TechWave', 'Developer', 'Games, Leadership', '']);
+  ws.addRow(['Dina Mostafa', '+971501234567', 'Female', '2000-04-27', 'UAE', 'Dubai', 'Abroad', 'Both', 'AUC', 'Business', 'Marketing', 'Global Events', 'Coordinator', 'Leadership', 'Available only in July']);
   ws.getRow(1).font = { bold: true };
   ws.columns.forEach((c) => { c.width = 18; });
   const help = wb.addWorksheet('Instructions');
   [
-    'Delete the example row before importing (or leave it — it is just a normal row).',
+    'Delete the 3 example rows before importing, or they will be added as real leaders.',
     'Required: Full Name, Phone, Gender, Date of Birth, Country, Location.',
     'Gender: Female or Male.',
     'Date of Birth: a real Excel date or text like 2001-05-20 (also accepts 20/05/2001).',

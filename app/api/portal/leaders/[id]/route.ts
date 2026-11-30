@@ -5,7 +5,7 @@ import { loadLeaderCards, loadSeasons, defaultSeasonId } from '@/lib/leaders/ser
 import { parseLeader } from '@/lib/leaders/validation';
 import { normalizePhone } from '@/lib/leaders/types';
 import { createServiceClient } from '@/utils/supabase/service';
-import { LEADER_PHOTO_BUCKET } from '@/lib/leaders/server';
+import { removeStoredPhotos } from '@/lib/leaders/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
     const { data: history } = await supabase
       .from('leader_camp_assignments')
-      .select('id, camp_id, season_id, camp_label, status, assigned_by_name, assigned_at, removed_by_name, removed_at, removal_reason')
+      .select('id, camp_id, season_id, camp_label, status, attendance_type, attendance_start, attendance_end, assigned_by_name, assigned_at, removed_by_name, removed_at, removal_reason')
       .eq('leader_id', params.id)
       .order('assigned_at', { ascending: false });
 
@@ -116,7 +116,7 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
     }
     const { error } = await svc.from('leaders').delete().eq('id', params.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (leader.photo_path) await svc.storage.from(LEADER_PHOTO_BUCKET).remove([leader.photo_path]);
+    await removeStoredPhotos([leader.photo_path]);
     await writeAuditLog(auth.supabase, auth.userId, 'leader_deleted', 'leader', params.id, { leader_number: leader.leader_number, full_name: leader.full_name, forced: force });
     return NextResponse.json({ success: true });
   } catch (err) {

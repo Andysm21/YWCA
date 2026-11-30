@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
   let q = auth.supabase
     .from('leader_camp_assignments')
-    .select('id, leader_id, camp_id, season_id, camp_label, status, assigned_by_name, assigned_at, removed_by_name, removed_at, removal_reason, leaders(full_name, leader_number)')
+    .select('id, leader_id, camp_id, season_id, camp_label, status, attendance_type, attendance_start, attendance_end, assigned_by_name, assigned_at, removed_by_name, removed_at, removal_reason, leaders(full_name, leader_number)')
     .order('assigned_at', { ascending: false })
     .limit(500);
   if (sp.get('season')) q = q.eq('season_id', sp.get('season')!);

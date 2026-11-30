@@ -16,6 +16,9 @@ const ERRORS: Record<string, [number, string]> = {
   LEADER_FULLY_BOOKED: [409, 'This leader already has 2 camps this season (2/2).'],
   ASSIGNMENT_NOT_FOUND: [404, 'Assignment not found.'],
   ALREADY_REMOVED: [409, 'This assignment was already removed.'],
+  INVALID_ATTENDANCE: [400, 'Choose Full camp, Weekender or Partial.'],
+  INVALID_DATES: [400, 'Enter a valid start and end date for this attendance.'],
+  DATES_OUT_OF_RANGE: [400, 'Dates must fall inside the camp dates.'],
 };
 
 /** Maps a Postgres RAISE EXCEPTION 'CODE' from the assignment RPCs to a clean HTTP response. */
@@ -25,13 +28,25 @@ export function rpcErrorResponse(message: string): NextResponse {
   return NextResponse.json({ error: message || 'Assignment failed' }, { status: 500 });
 }
 
-export async function assignLeader(supabase: SupabaseClient, userId: string, leaderId: string, campId: string) {
-  const { data, error } = await supabase.rpc('assign_leader_to_camp', { p_leader_id: leaderId, p_camp_id: campId });
+export type AttendanceInput = { type?: unknown; start?: unknown; end?: unknown };
+
+/** Pulls attendance fields out of a request body ({ attendance_type, start_date, end_date }). */
+export function attendanceFromBody(body: any): AttendanceInput {
+  return { type: body?.attendance_type, start: body?.start_date, end: body?.end_date };
+}
+
+export async function assignLeader(supabase: SupabaseClient, userId: string, leaderId: string, campId: string, attendance: AttendanceInput) {
+  const type = typeof attendance.type === 'string' ? attendance.type : '';
+  const iso = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const { data, error } = await supabase.rpc('assign_leader_to_camp', {
+    p_leader_id: leaderId, p_camp_id: campId, p_attendance_type: type,
+    p_start: type === 'full_camp' ? null : iso(attendance.start), p_end: type === 'full_camp' ? null : iso(attendance.end),
+  });
   if (error) return { ok: false as const, response: rpcErrorResponse(error.message) };
   const row = data as any;
   const required = await requiredFor(campId);
   const { count } = await createServiceClient().from('leader_camp_assignments').select('id', { count: 'exact', head: true }).eq('camp_id', campId).eq('status', 'active');
-  await writeAuditLog(supabase, userId, 'leader_assigned', 'leader_assignment', row.id, { leader_id: leaderId, camp_id: campId, camp: row.camp_label, season_id: row.season_id });
+  await writeAuditLog(supabase, userId, 'leader_assigned', 'leader_assignment', row.id, { leader_id: leaderId, camp_id: campId, camp: row.camp_label, season_id: row.season_id, attendance_type: row.attendance_type, attendance_start: row.attendance_start, attendance_end: row.attendance_end });
   return { ok: true as const, assignment: row, overTarget: required > 0 && (count ?? 0) > required };
 }
 
@@ -79,7 +94,7 @@ export async function loadCampRoster(supabase: SupabaseClient, campId: string, i
   if (!meta) return null;
   let q = supabase
     .from('leader_camp_assignments')
-    .select('id, leader_id, status, assigned_by_name, assigned_at, removed_by_name, removed_at, removal_reason')
+    .select('id, leader_id, status, attendance_type, attendance_start, attendance_end, assigned_by_name, assigned_at, removed_by_name, removed_at, removal_reason')
     .eq('camp_id', campId)
     .order('assigned_at', { ascending: true });
   if (!includeRemoved) q = q.eq('status', 'active');

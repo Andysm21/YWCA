@@ -4,6 +4,24 @@ import { createServiceClient } from '@/utils/supabase/service';
 import { ageFromDob, availabilityFor, type LeaderCard, type LeaderSummary, type SeasonOption, type SpecialtyTag } from '@/lib/leaders/types';
 
 export const LEADER_PHOTO_BUCKET = 'leader-photos';
+/** photo_path values starting with this prefix point at a Google Drive file id; anything else is a legacy Supabase Storage path. */
+export const DRIVE_PHOTO_PREFIX = 'drive:';
+
+export function driveFileIdFromPhotoPath(path: string | null | undefined): string | null {
+  return path && path.startsWith(DRIVE_PHOTO_PREFIX) ? path.slice(DRIVE_PHOTO_PREFIX.length) : null;
+}
+
+/** Removes a stored photo from wherever it lives (Drive or legacy Supabase bucket). Never throws. */
+export async function removeStoredPhotos(paths: (string | null | undefined)[]): Promise<void> {
+  const { deleteDriveFile } = await import('@/lib/google-drive');
+  const legacy: string[] = [];
+  for (const p of paths) {
+    if (!p) continue;
+    const id = driveFileIdFromPhotoPath(p);
+    if (id) await deleteDriveFile(id); else legacy.push(p);
+  }
+  if (legacy.length) await createServiceClient().storage.from(LEADER_PHOTO_BUCKET).remove(legacy).catch(() => {});
+}
 
 export async function loadSeasons(supabase: SupabaseClient): Promise<SeasonOption[]> {
   const { data } = await supabase.from('seasons').select('id, year, type, status').order('year', { ascending: false });
@@ -52,7 +70,7 @@ export async function loadLeaderCards(supabase: SupabaseClient, seasonId: string
   }
   const countBy = new Map<string, number>((counts ?? []).map((c: any) => [c.leader_id, c.active_count]));
   const statBy = new Map<string, any>((stats ?? []).map((s: any) => [s.leader_id, s]));
-  const photos = await signedPhotoUrls((leaders ?? []).map((l: any) => l.photo_path).filter(Boolean));
+  const photos = await signedPhotoUrls((leaders ?? []).map((l: any) => l.photo_path).filter((p: string | null) => p && !driveFileIdFromPhotoPath(p)));
 
   return (leaders ?? []).map((l: any): LeaderCard => {
     const st = statBy.get(l.id);
@@ -61,7 +79,7 @@ export async function loadLeaderCards(supabase: SupabaseClient, seasonId: string
       id: l.id,
       leader_number: l.leader_number,
       full_name: l.full_name,
-      photo_url: l.photo_path ? photos[l.photo_path] ?? null : null,
+      photo_url: !l.photo_path ? null : driveFileIdFromPhotoPath(l.photo_path) ? `/api/portal/leaders/${l.id}/photo?v=${encodeURIComponent(driveFileIdFromPhotoPath(l.photo_path)!)}` : photos[l.photo_path] ?? null,
       age: ageFromDob(l.date_of_birth),
       gender: l.gender,
       phone: l.phone,

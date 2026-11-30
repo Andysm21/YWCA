@@ -56,3 +56,20 @@ export function occupationLine(l: LeaderCard): string {
   if (l.current_status === 'studying') return study || 'Studying';
   return work || study || '—';
 }
+
+export type AttendanceType = 'full_camp' | 'weekender' | 'partial';
+export const ATTENDANCE_LABEL: Record<AttendanceType, string> = { full_camp: 'Full camp', weekender: 'Weekender', partial: 'Partial' };
+const ATT_STYLE: Record<AttendanceType, string> = {
+  full_camp: 'border-teal-500/30 bg-teal-500/15 text-teal-500',
+  weekender: 'border-violet-500/30 bg-violet-500/15 text-violet-400',
+  partial: 'border-sky-500/30 bg-sky-500/15 text-sky-500',
+};
+const shortDate = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/** "Weekender · 12 Jun – 14 Jun" pill; renders nothing for rows that predate attendance tracking. */
+export function AttendanceBadge({ type, start, end }: { type?: string | null; start?: string | null; end?: string | null }) {
+  if (!type || !(type in ATTENDANCE_LABEL)) return null;
+  const t = type as AttendanceType;
+  const dates = start && end ? (start === end ? shortDate(start) : `${shortDate(start)} – ${shortDate(end)}`) : '';
+  return <span className={cn('inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold', ATT_STYLE[t])}>{ATTENDANCE_LABEL[t]}{dates ? ` · ${dates}` : ''}</span>;
+}

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requirePoolManager } from '@/lib/auth/require-staff';
 import { writeAuditLog } from '@/lib/audit';
 import { createServiceClient } from '@/utils/supabase/service';
-import { LEADER_PHOTO_BUCKET } from '@/lib/leaders/server';
+import { removeStoredPhotos } from '@/lib/leaders/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const { error } = await svc.from('leaders').delete().in('id', ids);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     const photos = (all ?? []).map((l: any) => l.photo_path).filter(Boolean) as string[];
-    if (photos.length) await svc.storage.from(LEADER_PHOTO_BUCKET).remove(photos);
+    await removeStoredPhotos(photos);
     await writeAuditLog(auth.supabase, auth.userId, 'leaders_deleted_all', 'leader_pool', auth.userId, { deleted: ids.length });
     return NextResponse.json({ deleted: ids.length });
   } catch (err) {

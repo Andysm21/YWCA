@@ -6,11 +6,11 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, Pencil, Archive, RotateCcw, Loader2, Camera, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, type ConfirmState } from '@/components/portal/confirm-dialog';
-import { LeaderAvatar, SpecialtyChip, AvailabilityPill, LocationLine, occupationLine } from '@/components/leaders/leader-bits';
+import { LeaderAvatar, SpecialtyChip, AttendanceBadge, AvailabilityPill, LocationLine, occupationLine } from '@/components/leaders/leader-bits';
 import { shrinkImage } from '@/lib/shrink-image';
 import type { LeaderCard } from '@/lib/leaders/types';
 
-type Hist = { id: string; camp_label: string | null; status: string; assigned_by_name: string | null; assigned_at: string; removed_by_name: string | null; removed_at: string | null; removal_reason: string | null };
+type Hist = { id: string; attendance_type?: string | null; attendance_start?: string | null; attendance_end?: string | null; camp_label: string | null; status: string; assigned_by_name: string | null; assigned_at: string; removed_by_name: string | null; removed_at: string | null; removal_reason: string | null };
 
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -139,6 +139,7 @@ export function LeaderProfile({ leaderId, manager, superAdmin, backHref }: { lea
             {data.history.map((h) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <div><p className="font-medium text-foreground">{h.camp_label ?? 'Deleted camp'}</p>
+                  <div className="mt-1"><AttendanceBadge type={h.attendance_type} start={h.attendance_start} end={h.attendance_end} /></div>
                   <p className="text-xs text-muted-foreground">Assigned {fmt(h.assigned_at)}{h.assigned_by_name ? ` by ${h.assigned_by_name}` : ''}{h.removed_at ? ` · removed ${fmt(h.removed_at)}${h.removed_by_name ? ` by ${h.removed_by_name}` : ''}${h.removal_reason ? ` (${h.removal_reason})` : ''}` : ''}</p></div>
                 <span className={h.status === 'active' ? 'rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-500' : 'rounded-full bg-zinc-500/15 px-2.5 py-0.5 text-xs font-semibold text-zinc-400'}>{h.status}</span>
               </li>

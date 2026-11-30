@@ -2,9 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { AttendanceBadge } from '@/components/leaders/leader-bits';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
-type Row = { id: string; leader_id: string; camp_label: string | null; status: string; assigned_by_name: string | null; assigned_at: string; removed_by_name: string | null; removed_at: string | null; removal_reason: string | null; leaders: { full_name: string; leader_number: string } | { full_name: string; leader_number: string }[] | null };
+type Row = { id: string; attendance_type?: string | null; attendance_start?: string | null; attendance_end?: string | null; leader_id: string; camp_label: string | null; status: string; assigned_by_name: string | null; assigned_at: string; removed_by_name: string | null; removed_at: string | null; removal_reason: string | null; leaders: { full_name: string; leader_number: string } | { full_name: string; leader_number: string }[] | null };
 const fmt = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export function AssignmentHistory() {
@@ -41,7 +42,7 @@ export function AssignmentHistory() {
                 return (
                   <tr key={r.id} className="border-b border-border/40 last:border-0">
                     <td className="px-4 py-3"><Link href={`/portal/admin/leaders/${r.leader_id}`} className="font-medium text-foreground hover:text-primary">{l?.full_name ?? '—'}</Link><p className="text-xs text-muted-foreground">{l?.leader_number}</p></td>
-                    <td className="px-4 py-3 text-foreground/90">{r.camp_label ?? 'Deleted camp'}</td>
+                    <td className="px-4 py-3 text-foreground/90">{r.camp_label ?? 'Deleted camp'}<div className="mt-1"><AttendanceBadge type={r.attendance_type} start={r.attendance_start} end={r.attendance_end} /></div></td>
                     <td className="px-4 py-3"><span className={r.status === 'active' ? 'rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-500' : 'rounded-full bg-zinc-500/15 px-2.5 py-0.5 text-xs font-semibold text-zinc-400'}>{r.status}</span></td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">{fmt(r.assigned_at)}<br />{r.assigned_by_name ?? ''}</td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">{r.removed_at ? <>{fmt(r.removed_at)}<br />{r.removed_by_name ?? ''}{r.removal_reason ? ` · ${r.removal_reason}` : ''}</> : '—'}</td>
