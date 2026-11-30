@@ -43,7 +43,7 @@ export function LocationLine({ leader }: { leader: Pick<LeaderCard, 'city' | 'co
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       {leader.location_status === 'egypt' ? <MapPin className="h-3 w-3" /> : <Globe2 className="h-3 w-3" />}
-      {[leader.city, leader.country].filter(Boolean).join(', ')} · {leader.location_status === 'egypt' ? 'Egypt' : 'Abroad'}
+      {leader.location_status === 'egypt' ? 'In Egypt' : 'Abroad'}
     </span>
   );
 }

@@ -27,7 +27,7 @@ export function LeaderForm({ leader, notes }: { leader?: LeaderCard; notes?: str
   const editing = Boolean(leader);
   const [f, setF] = React.useState({
     full_name: leader?.full_name ?? '', phone: leader?.phone ?? '', gender: leader?.gender ?? '', date_of_birth: leader?.date_of_birth ?? '',
-    country: leader?.country ?? 'Egypt', city: leader?.city ?? '', location_status: leader?.location_status ?? 'egypt',
+    location_status: leader?.location_status ?? 'egypt',
     current_status: leader?.current_status ?? '', university: leader?.university ?? '', faculty: leader?.faculty ?? '', major: leader?.major ?? '',
     employer: leader?.employer ?? '', job_title: leader?.job_title ?? '', additional_details: leader?.additional_details ?? '', internal_notes: notes ?? '',
   });
@@ -103,9 +103,7 @@ export function LeaderForm({ leader, notes }: { leader?: LeaderCard; notes?: str
               <Input type="date" value={f.date_of_birth} onChange={(e) => set('date_of_birth', e.target.value)} required className="rounded-xl bg-background/50" />
               {age !== null && age >= 0 && <p className="text-xs text-muted-foreground">Age: {age} (calculated)</p>}</div>
             <div className="space-y-1.5"><Label>Lives in <span className="text-rose-400">*</span></Label>
-              <select className={selectCls} value={f.location_status} onChange={(e) => { set('location_status', e.target.value); if (e.target.value === 'egypt') set('country', 'Egypt'); }}><option value="egypt">Egypt</option><option value="abroad">Abroad</option></select></div>
-            <Field label="Country" value={f.country} onChange={(v) => set('country', v)} required />
-            <Field label="City" value={f.city} onChange={(v) => set('city', v)} />
+              <select className={selectCls} value={f.location_status} onChange={(e) => set('location_status', e.target.value)}><option value="egypt">Egypt</option><option value="abroad">Abroad</option></select></div>
           </div>
         </div>
       </section>

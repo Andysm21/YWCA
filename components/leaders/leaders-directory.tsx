@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { StatCard } from '@/components/shared/stat-card';
 import { LeaderAvatar, SpecialtyChip, AvailabilityPill, LocationLine, occupationLine } from '@/components/leaders/leader-bits';
 import { ConfirmDialog, type ConfirmState } from '@/components/portal/confirm-dialog';
+import { AssignToCampDialog } from '@/components/leaders/assign-to-camp-dialog';
 import { LeadersImportDialog } from '@/components/leaders/leaders-import-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -21,10 +22,10 @@ type ListResponse = {
 };
 
 type Filters = {
-  q: string; sort: string; profile: string; gender: string; location: string; country: string; city: string; occupation: string; availability: string;
+  q: string; sort: string; profile: string; gender: string; location: string; occupation: string; availability: string;
   ageMin: string; ageMax: string; minCamps: string; maxCamps: string; specialties: string[]; specMode: 'any' | 'all'; campTypes: string[]; seasons: string[];
 };
-const EMPTY: Filters = { q: '', sort: 'name', profile: 'active', gender: '', location: '', country: '', city: '', occupation: '', availability: '', ageMin: '', ageMax: '', minCamps: '', maxCamps: '', specialties: [], specMode: 'any', campTypes: [], seasons: [] };
+const EMPTY: Filters = { q: '', sort: 'name', profile: 'active', gender: '', location: '', occupation: '', availability: '', ageMin: '', ageMax: '', minCamps: '', maxCamps: '', specialties: [], specMode: 'any', campTypes: [], seasons: [] };
 
 const selectCls = 'h-9 w-full rounded-xl border border-input bg-background/50 px-2.5 text-sm';
 
@@ -54,6 +55,7 @@ export function LeadersDirectory({
   const [view, setView] = React.useState<'grid' | 'table'>('grid');
   const [importOpen, setImportOpen] = React.useState(false);
   const [confirm, setConfirm] = React.useState<ConfirmState>(null);
+  const [assigning, setAssigning] = React.useState<LeaderCard | null>(null);
   const [wipeOpen, setWipeOpen] = React.useState(false);
   const [wipeText, setWipeText] = React.useState('');
   const [toolBusy, setToolBusy] = React.useState(false);
@@ -70,7 +72,7 @@ export function LeadersDirectory({
     if (debouncedQ.trim()) p.set('q', debouncedQ.trim());
     p.set('sort', f.sort);
     if (manager) p.set('profile', f.profile);
-    for (const k of ['gender', 'location', 'country', 'city', 'occupation', 'availability', 'ageMin', 'ageMax', 'minCamps', 'maxCamps'] as const) if (f[k]) p.set(k, f[k]);
+    for (const k of ['gender', 'location', 'occupation', 'availability', 'ageMin', 'ageMax', 'minCamps', 'maxCamps'] as const) if (f[k]) p.set(k, f[k]);
     if (f.specialties.length) { p.set('specialties', f.specialties.join(',')); p.set('specMode', f.specMode); }
     if (f.campTypes.length) p.set('campTypes', f.campTypes.join(','));
     if (f.seasons.length) p.set('seasons', f.seasons.join(','));
@@ -118,7 +120,7 @@ export function LeadersDirectory({
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); };
   const toggle = (k: 'specialties' | 'campTypes' | 'seasons', v: string) => set(k, filters[k].includes(v) ? filters[k].filter((x) => x !== v) : [...filters[k], v]);
-  const activeCount = [filters.gender, filters.location, filters.country, filters.city, filters.occupation, filters.availability, filters.ageMin, filters.ageMax, filters.minCamps, filters.maxCamps].filter(Boolean).length + filters.specialties.length + filters.campTypes.length + filters.seasons.length + (filters.profile !== 'active' ? 1 : 0);
+  const activeCount = [filters.gender, filters.location, filters.occupation, filters.availability, filters.ageMin, filters.ageMax, filters.minCamps, filters.maxCamps].filter(Boolean).length + filters.specialties.length + filters.campTypes.length + filters.seasons.length + (filters.profile !== 'active' ? 1 : 0);
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const seasonLabel = data?.seasons.find((s) => s.id === data.seasonId)?.label ?? '';
 
@@ -209,10 +211,6 @@ export function LeadersDirectory({
               <select className={selectCls} value={filters.gender} onChange={(e) => set('gender', e.target.value)}><option value="">Any</option><option value="female">Female</option><option value="male">Male</option></select></label>
             <label className="space-y-1 text-xs text-muted-foreground">Location
               <select className={selectCls} value={filters.location} onChange={(e) => set('location', e.target.value)}><option value="">Egypt + Abroad</option><option value="egypt">Egypt</option><option value="abroad">Abroad</option></select></label>
-            <label className="space-y-1 text-xs text-muted-foreground">Country
-              <select className={selectCls} value={filters.country} onChange={(e) => set('country', e.target.value)}><option value="">Any</option>{data.options.countries.map((c) => <option key={c}>{c}</option>)}</select></label>
-            <label className="space-y-1 text-xs text-muted-foreground">City
-              <select className={selectCls} value={filters.city} onChange={(e) => set('city', e.target.value)}><option value="">Any</option>{data.options.cities.map((c) => <option key={c}>{c}</option>)}</select></label>
             <label className="space-y-1 text-xs text-muted-foreground">Studying / working
               <select className={selectCls} value={filters.occupation} onChange={(e) => set('occupation', e.target.value)}><option value="">Any</option><option value="studying">Studying</option><option value="working">Working</option><option value="both">Both</option></select></label>
             <label className="space-y-1 text-xs text-muted-foreground">Availability ({seasonLabel})
@@ -280,11 +278,12 @@ export function LeadersDirectory({
                     <tr key={l.id} className={cn('border-b border-border/40 last:border-0 hover:bg-muted/20', l.profile_status !== 'active' && 'opacity-60')}>
                       <td className="px-4 py-2.5"><Link href={`${profileBase}/${l.id}`} className="flex items-center gap-3"><LeaderAvatar leader={l} size={36} /><div className="min-w-0"><p className="truncate font-semibold text-foreground">{l.full_name}</p><p className="text-xs text-muted-foreground">{l.leader_number} · {l.age} · {l.gender === 'female' ? 'F' : 'M'}{l.profile_status !== 'active' ? ` · ${l.profile_status}` : ''}</p></div></Link></td>
                       <td className="px-3 py-2.5 text-muted-foreground">{l.phone}</td>
-                      <td className="px-3 py-2.5 text-muted-foreground">{[l.city, l.country].filter(Boolean).join(', ')}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{l.location_status === 'egypt' ? 'In Egypt' : 'Abroad'}</td>
                       <td className="px-3 py-2.5"><div className="flex max-w-[220px] flex-wrap gap-1">{l.specialties.map((s) => <SpecialtyChip key={s.id} s={s} />)}</div></td>
                       <td className="px-3 py-2.5"><AvailabilityPill value={l.availability} /></td>
                       <td className="px-3 py-2.5 text-muted-foreground">{l.total_camps}</td>
                       {manager && <td className="px-3 py-2.5"><div className="flex justify-end gap-1">
+                        <Button variant="outline" size="sm" className="h-8 rounded-full border-border/60" disabled={l.profile_status !== 'active' || l.availability === 'full'} onClick={() => setAssigning(l)}>Assign</Button>
                         <Button asChild variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label={`Edit ${l.full_name}`}><Link href={`${profileBase}/${l.id}/edit`}><Pencil className="h-4 w-4" /></Link></Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full text-rose-500 hover:text-rose-500" aria-label={`Delete ${l.full_name}`} onClick={() => askDelete(l)}><Trash2 className="h-4 w-4" /></Button>
                       </div></td>}
@@ -319,7 +318,8 @@ export function LeadersDirectory({
                   {l.profile_status !== 'active' && <p className="mt-2 text-xs font-semibold capitalize text-amber-500">{l.profile_status}</p>}
                   {manager && !assign && (
                     <div className="mt-3 flex gap-2 border-t border-border/40 pt-3">
-                      <Button asChild variant="outline" size="sm" className="flex-1 rounded-full border-border/60"><Link href={`${profileBase}/${l.id}/edit`}><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Link></Button>
+                      <Button size="sm" className="flex-1 rounded-full" disabled={l.profile_status !== 'active' || l.availability === 'full'} onClick={() => setAssigning(l)}>{l.availability === 'full' ? 'Fully booked' : 'Assign to camp'}</Button>
+                      <Button asChild variant="outline" size="sm" className="rounded-full border-border/60"><Link href={`${profileBase}/${l.id}/edit`}><Pencil className="h-3.5 w-3.5" /><span className="sr-only">Edit</span></Link></Button>
                       <Button variant="outline" size="sm" className="rounded-full border-rose-500/30 text-rose-500 hover:bg-rose-500/10 hover:text-rose-500" aria-label={`Delete ${l.full_name}`} onClick={() => askDelete(l)}><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>
                   )}
@@ -347,6 +347,7 @@ export function LeadersDirectory({
         </div>
       )}
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+      {manager && <AssignToCampDialog leader={assigning} seasonId={data?.seasonId} onClose={() => setAssigning(null)} onDone={(m) => { setNotice({ ok: true, text: m }); load(); }} />}
       {manager && <LeadersImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={load} />}
       <Dialog open={wipeOpen} onOpenChange={setWipeOpen}>
         <DialogContent>

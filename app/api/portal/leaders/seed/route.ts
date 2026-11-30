@@ -21,7 +21,7 @@ export async function POST() {
       const { data: dupe } = await supabase.from('leaders').select('id').eq('normalized_phone', normalizePhone(phone)).maybeSingle();
       if (dupe) { skipped++; continue; }
       const { data: leader, error } = await supabase.from('leaders')
-        .insert({ ...d, phone, additional_details: `${DUMMY_TAG} Dummy leader for testing.`, created_by: userId, updated_by: userId })
+        .insert({ ...d, country: d.location_status === 'egypt' ? 'Egypt' : 'Abroad', city: null, phone, additional_details: `${DUMMY_TAG} Dummy leader for testing.`, created_by: userId, updated_by: userId })
         .select('id').single();
       if (error || !leader) { console.error('[seed leaders]', error); continue; }
       created++;

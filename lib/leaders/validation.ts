@@ -26,9 +26,7 @@ export function parseLeader(body: any, partial: boolean): { ok: true; data: Part
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(t) || t > Date.now() || t < Date.parse('1930-01-01')) return { ok: false, error: 'A valid date of birth is required.' };
     d.date_of_birth = v;
   }
-  if (need('country')) { const v = str(body?.country, 100); if (!v) return { ok: false, error: 'Country is required.' }; d.country = v; }
-  if (need('location_status')) { if (body?.location_status !== 'egypt' && body?.location_status !== 'abroad') return { ok: false, error: 'Choose Egypt or Abroad.' }; d.location_status = body.location_status; }
-  if (has('city')) d.city = opt(body.city, 100);
+  if (need('location_status')) { if (body?.location_status !== 'egypt' && body?.location_status !== 'abroad') return { ok: false, error: 'Choose Egypt or Abroad.' }; d.location_status = body.location_status; d.country = body.location_status === 'egypt' ? 'Egypt' : 'Abroad'; d.city = null; }
   if (has('current_status')) {
     if (body.current_status && !['studying', 'working', 'both'].includes(body.current_status)) return { ok: false, error: 'Invalid current status.' };
     d.current_status = body.current_status || null;

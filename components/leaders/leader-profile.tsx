@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Phone, Pencil, Archive, RotateCcw, Loader2, Camera, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, type ConfirmState } from '@/components/portal/confirm-dialog';
+import { AssignToCampDialog } from '@/components/leaders/assign-to-camp-dialog';
 import { LeaderAvatar, SpecialtyChip, AttendanceBadge, AvailabilityPill, LocationLine, occupationLine } from '@/components/leaders/leader-bits';
 import { shrinkImage } from '@/lib/shrink-image';
 import type { LeaderCard } from '@/lib/leaders/types';
@@ -16,10 +17,11 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 
 export function LeaderProfile({ leaderId, manager, superAdmin, backHref }: { leaderId: string; manager: boolean; superAdmin?: boolean; backHref: string }) {
   const router = useRouter();
-  const [data, setData] = React.useState<{ leader: LeaderCard; history: Hist[]; internal_notes: string | null } | null>(null);
+  const [data, setData] = React.useState<{ seasonId?: string | null; leader: LeaderCard; history: Hist[]; internal_notes: string | null } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [confirm, setConfirm] = React.useState<ConfirmState>(null);
+  const [assigning, setAssigning] = React.useState(false);
 
   const load = React.useCallback(async () => {
     try {
@@ -97,6 +99,7 @@ export function LeaderProfile({ leaderId, manager, superAdmin, backHref }: { lea
         </div>
         {manager && (
           <div className="flex flex-wrap gap-2 sm:flex-col">
+            {l.profile_status === 'active' && <Button disabled={busy || l.availability === 'full'} className="rounded-full glow-orange" onClick={() => setAssigning(true)}>{l.availability === 'full' ? 'Fully booked' : 'Assign to camp'}</Button>}
             <Button asChild variant="outline" className="rounded-full border-border/60"><Link href={`/portal/admin/leaders/${l.id}/edit`}><Pencil className="mr-2 h-4 w-4" /> Edit</Link></Button>
             {l.profile_status === 'active'
               ? <Button variant="outline" disabled={busy} className="rounded-full border-border/60 text-amber-500" onClick={() => setConfirm({ title: `Archive ${l.full_name}?`, description: 'Archived leaders cannot receive new assignments and leave the normal directory. Existing assignments and all history are kept. You can reactivate them any time.', onConfirm: () => call(`/api/portal/leaders/${l.id}/archive`) })}><Archive className="mr-2 h-4 w-4" /> Archive</Button>
@@ -148,6 +151,7 @@ export function LeaderProfile({ leaderId, manager, superAdmin, backHref }: { lea
         )}
       </div>
       <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+      {manager && <AssignToCampDialog leader={assigning ? l : null} seasonId={data.seasonId} onClose={() => setAssigning(false)} onDone={() => { load(); router.refresh(); }} />}
     </div>
   );
 }

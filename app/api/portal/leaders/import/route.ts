@@ -11,7 +11,7 @@ const MAX_ROWS = 500;
 const MAX_BYTES = 4 * 1024 * 1024;
 
 const COLUMNS = [
-  'Full Name', 'Phone', 'Gender', 'Date of Birth', 'Country', 'City', 'Location', 'Current Status',
+  'Full Name', 'Phone', 'Gender', 'Date of Birth', 'Location', 'Current Status',
   'University', 'Faculty', 'Major', 'Employer', 'Job Title', 'Specialties', 'Details',
 ] as const;
 
@@ -22,18 +22,18 @@ export async function GET() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Leaders');
   ws.addRow([...COLUMNS]);
-  ws.addRow(['Mariam Adel', '01012345678', 'Female', '2002-03-14', 'Egypt', 'Cairo', 'Egypt', 'Studying', 'Cairo University', 'Arts', 'English Literature', '', '', 'Arts & Crafts, Drama', 'Led the arts corner last summer']);
-  ws.addRow(['Karim Nabil', '01198765432', 'Male', '1999-10-08', 'Egypt', 'Giza', 'Egypt', 'Working', '', '', '', 'TechWave', 'Developer', 'Games, Leadership', '']);
-  ws.addRow(['Dina Mostafa', '+971501234567', 'Female', '2000-04-27', 'UAE', 'Dubai', 'Abroad', 'Both', 'AUC', 'Business', 'Marketing', 'Global Events', 'Coordinator', 'Leadership', 'Available only in July']);
+  ws.addRow(['Mariam Adel', '01012345678', 'Female', '2002-03-14', 'Egypt', 'Studying', 'Cairo University', 'Arts', 'English Literature', '', '', 'Arts & Crafts, Drama', 'Led the arts corner last summer']);
+  ws.addRow(['Karim Nabil', '01198765432', 'Male', '1999-10-08', 'Egypt', 'Working', '', '', '', 'TechWave', 'Developer', 'Games, Leadership', '']);
+  ws.addRow(['Dina Mostafa', '+971501234567', 'Female', '2000-04-27', 'Abroad', 'Both', 'AUC', 'Business', 'Marketing', 'Global Events', 'Coordinator', 'Leadership', 'Available only in July']);
   ws.getRow(1).font = { bold: true };
   ws.columns.forEach((c) => { c.width = 18; });
   const help = wb.addWorksheet('Instructions');
   [
     'Delete the 3 example rows before importing, or they will be added as real leaders.',
-    'Required: Full Name, Phone, Gender, Date of Birth, Country, Location.',
+    'Required: Full Name, Phone, Gender, Date of Birth, Location.',
     'Gender: Female or Male.',
     'Date of Birth: a real Excel date or text like 2001-05-20 (also accepts 20/05/2001).',
-    'Location: Egypt or Abroad.',
+    'Location: Egypt (lives in Egypt) or Abroad.',
     'Current Status (optional): Studying, Working or Both.',
     'Specialties (optional): comma-separated names matching the Specialties page, e.g. "Sports, First Aid".',
     'Phones that already exist in the pool (or repeat in the file) are skipped, never overwritten.',
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
     const headerRow = ws.getRow(1);
     const col: Record<string, number> = {};
     headerRow.eachCell((cell, n) => { col[cellText(cell.value).toLowerCase()] = n; });
-    for (const need of ['full name', 'phone', 'gender', 'date of birth', 'country', 'location']) {
+    for (const need of ['full name', 'phone', 'gender', 'date of birth', 'location']) {
       if (!col[need]) return NextResponse.json({ error: `Missing column "${need}". Download the template and keep its headers.` }, { status: 400 });
     }
     const get = (row: ExcelJS.Row, name: string) => (col[name] ? cellText(row.getCell(col[name]).value) : '');
@@ -116,8 +116,6 @@ export async function POST(request: Request) {
         phone: get(row, 'phone'),
         gender,
         date_of_birth: toIsoDate(get(row, 'date of birth')),
-        country: get(row, 'country'),
-        city: get(row, 'city'),
         location_status: loc,
         current_status: status || null,
         university: get(row, 'university'), faculty: get(row, 'faculty'), major: get(row, 'major'),
