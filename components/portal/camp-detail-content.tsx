@@ -14,6 +14,7 @@ import { formatDateRange, type Camp } from '@/lib/camp-data';
 import { describeCampState } from '@/lib/camp-state';
 import type { CampAnalytics } from '@/lib/queries/analytics';
 import type { CampInsights, RegistrationRow } from '@/lib/queries/registrations';
+import { PromoteNextButton } from '@/components/portal/promote-next-button';
 import { CampLeadersPanel } from '@/components/leaders/camp-leaders-panel';
 import { cn } from '@/lib/utils';
 
@@ -113,6 +114,7 @@ export function CampDetailContent({
           <p className="mt-0.5 text-xs text-muted-foreground">{describeCampState(camp).detail}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <PromoteNextButton campId={camp.id} waitlistSize={analytics.waitlistSize} spotsFree={Math.max(0, analytics.capacity - analytics.filledCount)} />
           <Button asChild className="rounded-full glow-orange">
             <a href={exportHref('all')} download>
               <Download className="mr-2 h-4 w-4" /> Export everyone
