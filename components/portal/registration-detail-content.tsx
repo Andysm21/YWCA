@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { BUS_PICKUP_OPTIONS, gradeOptionsForCamp, tshirtSizesForCamp, isValidEmail } from '@/lib/validation/registration';
 import { emailKindFor } from '@/lib/registration-email-kind';
 import type { RegistrationDocument, RegistrationRow } from '@/lib/queries/registrations';
+import { RegistrationHistory } from '@/components/portal/registration-history';
 
 type Camp = { id: string; slug: string; name: string; price: number; dateStart: string; dateEnd: string; season: string } | null;
 
@@ -515,6 +516,10 @@ export function RegistrationDetailContent({
             value={<EmailStatusCell registrationId={r.id} status={r.email_status} failureReason={r.email_failure_reason} />}
           />
         </Section>
+      </div>
+
+      <div className="mt-5">
+        <RegistrationHistory registrationId={r.id} refreshKey={`${r.status}|${r.updated_at ?? ''}`} />
       </div>
 
       <div className="mt-5 space-y-5">
