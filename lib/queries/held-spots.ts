@@ -31,3 +31,19 @@ export async function getHeldSpotsByCamp(campIds: string[], excludeRegistrationI
 export async function getHeldSpots(campId: string, excludeRegistrationId?: string): Promise<number> {
   return (await getHeldSpotsByCamp([campId], excludeRegistrationId))[campId] ?? 0;
 }
+
+/**
+ * Camps that currently have at least one waitlisted registration. Such a camp is in "waitlist mode":
+ * even if spots were added later, every NEW registration joins the waitlist until staff clear it
+ * (promote or refund), so people who registered earlier are never jumped.
+ */
+export async function getWaitlistedCampIds(campIds: string[]): Promise<Set<string>> {
+  if (campIds.length === 0) return new Set();
+  const { data, error } = await createServiceClient()
+    .from('registrations')
+    .select('camp_id')
+    .in('camp_id', campIds)
+    .eq('status', 'waitlisted');
+  if (error) throw error;
+  return new Set((data ?? []).map((r: { camp_id: string }) => r.camp_id));
+}

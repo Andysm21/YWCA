@@ -4,7 +4,7 @@ import { createClient as createServerClient } from '@/utils/supabase/server';
 import { createAnonClient } from '@/utils/supabase/anon';
 import { newColumnsReady, scheduleReady } from '@/lib/schema-features';
 import { openDueCamps } from '@/lib/camp-scheduling';
-import { getHeldSpotsByCamp } from '@/lib/queries/held-spots';
+import { getHeldSpotsByCamp, getWaitlistedCampIds } from '@/lib/queries/held-spots';
 import { cookies } from 'next/headers';
 import {
   deriveCampVisuals,
@@ -82,7 +82,7 @@ function campTypeName(row: CampRow): string {
   return Array.isArray(rel) ? rel[0]?.name ?? 'Unknown Camp' : rel.name;
 }
 
-function toCamp(row: CampRow, season: SeasonRow, spotsLeft: number): Camp {
+function toCamp(row: CampRow, season: SeasonRow, spotsLeft: number, hasWaitlist = false): Camp {
   const { accent, iconName } = deriveCampVisuals(row.slug);
   return {
     id: row.id,
@@ -102,7 +102,7 @@ function toCamp(row: CampRow, season: SeasonRow, spotsLeft: number): Camp {
     opensAt: row.opens_at ?? null,
     capacity: row.capacity,
     spotsLeft,
-    displayStatus: getDisplayStatus({ dbStatus: row.status, spotsLeft, capacity: row.capacity }),
+    displayStatus: getDisplayStatus({ dbStatus: row.status, spotsLeft: hasWaitlist ? 0 : spotsLeft, capacity: row.capacity }),
     price: row.price_egp,
     description: row.description,
     coverPhotoUrl: row.cover_photo_url,
@@ -157,12 +157,13 @@ export async function getOpenSeasonsWithCamps(): Promise<Season[]> {
 
   const capacityByCamp = Object.fromEntries((campRows ?? []).map((c) => [c.id, c.capacity]));
   const spotsLeftMap = await getSpotsLeftMap(supabase, (campRows ?? []).map((c) => c.id), capacityByCamp);
+  const waitlisted = await getWaitlistedCampIds((campRows ?? []).map((c) => c.id));
 
   const seasonsById = new Map(seasonRows.map((s) => [s.id, s]));
   const campsBySeasonId = new Map<string, Camp[]>();
   for (const row of campRows ?? []) {
     const season = seasonsById.get(row.season_id)!;
-    const camp = redactCapacityForGuest(toCamp(row, season, spotsLeftMap[row.id] ?? 0));
+    const camp = redactCapacityForGuest(toCamp(row, season, spotsLeftMap[row.id] ?? 0, waitlisted.has(row.id)));
     campsBySeasonId.set(row.season_id, [...(campsBySeasonId.get(row.season_id) ?? []), camp]);
   }
 
@@ -207,7 +208,8 @@ export async function getCampBySlug(slug: string): Promise<Camp | null> {
   if (!seasonRow) return null;
 
   const spotsLeftMap = await getSpotsLeftMap(supabase, [campRow.id], { [campRow.id]: campRow.capacity });
-  return redactCapacityForGuest(toCamp(campRow, seasonRow, spotsLeftMap[campRow.id] ?? 0));
+  const waitlisted = await getWaitlistedCampIds([campRow.id]);
+  return redactCapacityForGuest(toCamp(campRow, seasonRow, spotsLeftMap[campRow.id] ?? 0, waitlisted.has(campRow.id)));
 }
 
 /**
@@ -240,12 +242,13 @@ export async function getAllSeasonsWithCampsForPortal(): Promise<Season[]> {
 
   const capacityByCamp = Object.fromEntries((campRows ?? []).map((c) => [c.id, c.capacity]));
   const spotsLeftMap = await getSpotsLeftMap(supabase, (campRows ?? []).map((c) => c.id), capacityByCamp);
+  const waitlisted = await getWaitlistedCampIds((campRows ?? []).map((c) => c.id));
 
   const seasonsById = new Map(seasonRows.map((s) => [s.id, s]));
   const campsBySeasonId = new Map<string, Camp[]>();
   for (const row of campRows ?? []) {
     const season = seasonsById.get(row.season_id)!;
-    const camp = toCamp(row, season, spotsLeftMap[row.id] ?? 0);
+    const camp = toCamp(row, season, spotsLeftMap[row.id] ?? 0, waitlisted.has(row.id));
     campsBySeasonId.set(row.season_id, [...(campsBySeasonId.get(row.season_id) ?? []), camp]);
   }
 

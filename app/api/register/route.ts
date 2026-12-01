@@ -80,18 +80,17 @@ export async function POST(request: Request) {
   const filledCount = await getHeldSpots(camp.id);
 
   const spotsLeft = camp.capacity - filledCount;
-  const willWaitlist = spotsLeft <= 0;
 
-  let waitlistPosition: number | null = null;
-  if (willWaitlist) {
-    const { count: waitlistCount, error: waitlistError } = await supabase
-      .from('registrations')
-      .select('id', { count: 'exact', head: true })
-      .eq('camp_id', camp.id)
-      .eq('status', 'waitlisted');
-    if (waitlistError) return NextResponse.json({ error: waitlistError.message }, { status: 500 });
-    waitlistPosition = (waitlistCount ?? 0) + 1;
-  }
+  // Waitlist mode: camp is full OR already has people waiting. If staff add spots while a waitlist exists,
+  // new registrations still join the waitlist (behind everyone who registered earlier); staff promote in order.
+  const { count: waitlistCount, error: waitlistError } = await supabase
+    .from('registrations')
+    .select('id', { count: 'exact', head: true })
+    .eq('camp_id', camp.id)
+    .eq('status', 'waitlisted');
+  if (waitlistError) return NextResponse.json({ error: waitlistError.message }, { status: 500 });
+  const willWaitlist = spotsLeft <= 0 || (waitlistCount ?? 0) > 0;
+  const waitlistPosition: number | null = willWaitlist ? (waitlistCount ?? 0) + 1 : null;
 
   const baseRow = {
       camp_id: camp.id,
