@@ -374,6 +374,76 @@ function EditRegistrationCard({ r, campName }: { r: Record<string, any>; campNam
 }
 
 /** Super Admin: permanently remove a wrong or duplicate registration. */
+function ManualStatusCard({ r, onConfirm }: { r: Record<string, any>; onConfirm: (s: NonNullable<ConfirmState>) => void }) {
+  const router = useRouter();
+  const options: [string, string][] = [['pending_payment', 'Pending payment'], ['waitlisted', 'Waiting list'], ['payment_submitted', 'Payment submitted'], ['confirmed', 'Confirmed'], ['refunded', 'Refunded']];
+  const choices = options.filter(([v]) => v !== r.status);
+  const [status, setStatus] = React.useState(choices[0][0]);
+  const [reason, setReason] = React.useState('');
+  const [hold, setHold] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [done, setDone] = React.useState<string | null>(null);
+  React.useEffect(() => { if (!choices.some(([v]) => v === status)) setStatus(choices[0][0]); }, [r.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = (v: string) => options.find(([x]) => x === v)?.[1] ?? v;
+
+  async function apply() {
+    setBusy(true); setError(null); setDone(null);
+    try {
+      const res = await fetch(`/api/portal/registrations/${r.id}/change-status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason, hold_spot: status === 'pending_payment' && hold }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not change the status');
+      setDone(`Status changed to ${label(status)}.${data.overCapacity ? ' Note: the camp is now over capacity.' : ''}`);
+      setReason(''); setHold(false);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change the status');
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5 sm:p-6">
+      <h2 className="flex items-center gap-2.5 font-display text-lg font-bold text-foreground">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-500"><ClipboardList className="h-4 w-4" /></span>
+        Change status manually
+      </h2>
+      <p className="mt-2 text-sm text-muted-foreground">Super Admin only. Moves this registration to the status you pick, no matter the normal flow. No email is sent. The reason is saved in History.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">New status</Label>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+            {choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+        {status === 'pending_payment' && (
+          <label className="flex items-end gap-2 pb-2 text-sm text-muted-foreground">
+            <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} /> Hold a spot while they pay (like a promotion)
+          </label>
+        )}
+        <div className="sm:col-span-2">
+          <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Reason (required)</Label>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Why are you changing it? e.g. Paid by bank transfer, screenshot lost" className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+        </div>
+      </div>
+      {status === 'waitlisted' && <p className="mt-2 text-xs text-muted-foreground">They join the end of the waiting list, then it is renumbered by registration time.</p>}
+      {error && <p className="mt-2 text-sm text-rose-500">{error}</p>}
+      {done && <p className="mt-2 text-sm text-emerald-500">{done}</p>}
+      <Button
+        size="sm"
+        className="mt-3 rounded-full"
+        disabled={busy || reason.trim().length < 5}
+        onClick={() => onConfirm({
+          title: `Change ${r.camper_name}'s status to ${label(status)}?`,
+          description: `${r.registration_number}: ${label(r.status)} → ${label(status)}. Reason: "${reason.trim()}". No email will be sent.`,
+          onConfirm: () => { apply(); },
+        })}
+      >
+        {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />} Change status
+      </Button>
+    </section>
+  );
+}
+
 function DeleteRegistrationCard({ r, campId, onConfirm }: { r: Record<string, any>; campId: string | null; onConfirm: (s: NonNullable<ConfirmState>) => void }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
@@ -525,6 +595,7 @@ export function RegistrationDetailContent({
       <div className="mt-5 space-y-5">
         <SendEmailCard r={r} onConfirm={setConfirmState} />
         <EditRegistrationCard r={r} campName={camp?.name ?? ''} />
+        {isSuperAdmin && <ManualStatusCard r={r} onConfirm={setConfirmState} />}
         {isSuperAdmin && <DeleteRegistrationCard r={r} campId={camp?.id ?? null} onConfirm={setConfirmState} />}
       </div>
 

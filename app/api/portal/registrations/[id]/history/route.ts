@@ -24,6 +24,7 @@ const FIELD_LABEL: Record<string, string> = {
   emergency_contact_name: 'emergency contact', emergency_contact_number: 'emergency number', medical_condition: 'medical conditions',
   additional_info: 'additional info', bus_pickup: 'bus pickup',
 };
+const STATUS_NAME: Record<string, string> = { pending_payment: 'Pending payment', waitlisted: 'Waiting list', payment_submitted: 'Payment submitted', confirmed: 'Confirmed', refunded: 'Refunded' };
 const DOC_LABEL: Record<string, string> = { certificate: 'birth certificate', payment_screenshot: 'payment screenshot' };
 
 /** Full timeline for one registration: status events (DB trigger) + documents + emails + staff edits. Staff only. */
@@ -87,7 +88,15 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         }
         default: title = `Status: ${e.from_status ?? '—'} → ${e.to_status ?? '—'}`;
       }
-      items.push({ id: `ev-${e.id}`, at: e.occurred_at, type: e.event_type, title, detail, actor, tone, approximate: Boolean(meta.approximate) });
+      // A Super Admin manual change carries its reason in the audit row written next to the trigger's event.
+      const manual = e.to_status ? auditRows.find((x: any) => x.action === 'manual_status_change' && x.metadata?.to === e.to_status && Math.abs(new Date(x.created_at).getTime() - new Date(e.occurred_at).getTime()) < 120_000) : undefined;
+      if (manual) {
+        const m = manual.metadata ?? {};
+        title = `Status changed manually: ${STATUS_NAME[m.from] ?? m.from} → ${STATUS_NAME[m.to] ?? m.to}`;
+        detail = [`Reason: ${m.reason}`, m.hold_spot ? 'Holds a spot.' : '', m.over_capacity ? 'Over capacity.' : ''].filter(Boolean).join(' ');
+        tone = 'warn';
+      }
+      items.push({ id: `ev-${e.id}`, at: e.occurred_at, type: manual ? 'manual_status' : e.event_type, title, detail, actor: manual ? nameOf(manual.actor_id) ?? actor : actor, tone, approximate: Boolean(meta.approximate) });
     }
 
     for (const d of (docs.data ?? []) as any[]) {
